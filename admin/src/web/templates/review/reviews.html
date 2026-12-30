@@ -1,0 +1,551 @@
+{% extends "layout.html" %}
+{% block title %}Gestión de Reseñas{% endblock %}
+
+{% block head_extras %}
+    {{ super() }}
+    <style>
+        /* Estilos para los chips de estado */
+        .chip { display: inline-flex; align-items: center; padding: 0.25rem 0.75rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; }
+        .chip-pending { background-color: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .chip-approved { background-color: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+        .chip-rejected { background-color: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+        /* Estilos para los modales */
+        .modal { transition: opacity 0.3s ease; }
+        .modal-content { transition: transform 0.3s ease; }
+        .modal.hidden { opacity: 0; pointer-events: none; }
+        .modal.hidden .modal-content { transform: scale(0.95); }
+
+        /* Estilos para tooltips con icono */
+        .tooltip-container { position: relative; display: inline-flex; align-items: center; }
+        .tooltip-text { visibility: hidden; width: 250px; background-color: #555; color: #fff; text-align: left; border-radius: 6px; padding: 8px 10px; position: absolute; z-index: 10; bottom: 130%; left: 50%; margin-left: -125px; opacity: 0; transition: opacity 0.3s; font-size: 0.8rem; line-height: 1.4; white-space: normal; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+        .tooltip-text::after { content: ""; position: absolute; top: 100%; left: 50%; margin-left: -5px; border-width: 5px; border-style: solid; border-color: #555 transparent transparent transparent; }
+        .tooltip-container:hover .tooltip-text { visibility: visible; opacity: 1; }
+        .tooltip-icon { cursor: pointer; color: #6b7280; font-size: 1.1rem; display: inline-flex; align-items: center; line-height: 1; margin-left: 0.3rem;}
+        .tooltip-icon:hover { color: #1f2937; }
+
+        
+        td .flex.items-center {
+            white-space: nowrap;
+        }
+        /* Alinea correctamente el icono 💬 al costado del chip */
+        .relative.inline-flex .tooltip-container {
+            position: absolute;
+            right: -1.3rem;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        /* Asegura que el tooltip siga funcionando */
+        .tooltip-container {
+            display: inline-block;
+        }
+
+        .tooltip-icon {
+            cursor: pointer;
+            font-size: 1rem;
+            color: #6b7280;
+        }
+        /* Estilo para ocultar/mostrar filtros avanzados */
+        #advanced-filter-section.hidden { display: none; }
+
+        /* Botón de cerrar modal estilo "ventana de escritorio" */
+        #close-content-modal {
+            z-index: 9999;
+            width: 22px;              /* antes 32px */
+            height: 22px;             /* antes 32px */
+            background: transparent;  /* sin fondo */
+            border: none;             /* sin borde */
+            color: #000;              /* negro */
+            font-size: 1rem;          /* más chico */
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        #close-content-modal:hover {
+            transform: scale(1.15);
+        }
+
+        #content-modal .modal-content {
+            position: relative;         /* Necesario para posicionar bien el botón */
+            padding-top: 3rem;          /* Baja un poco el contenido para no tapar el botón */
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+<div class="container mx-auto p-4">
+    <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+        <h1 class="text-2xl font-bold mb-4 md:mb-0">Gestión de Reseñas</h1>
+    </div>
+
+<!-- Filtro principal siempre visible -->
+    <div class="flex justify-center items-center gap-4 mb-6">
+
+        <form id="filter-form" method="GET" action="{{ url_for('reseñas.get_reviews') }}">
+    
+        <!-- Filtro principal siempre visible -->
+        <div class="flex justify-center items-center gap-4 mb-6">
+
+            <!-- Campo Estado -->
+            <div>
+                <label for="{{ filter_form.state.id }}" class="block text-sm font-medium text-gray-700 mb-1 text-center">
+                    Estado
+                </label>
+                {{ filter_form.state(
+                    class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                        focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm"
+                ) }}
+            </div>
+
+            <!-- Botón toggle -->
+            <button id="filter-toggle-btn"
+                type="button"
+                class="p-2.5 bg-amber-600 text-white rounded-full transition duration-150 ease-in-out 
+                    hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500 
+                    focus:ring-offset-2 active:bg-amber-800 flex items-center justify-center mt-6">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd"
+                        d="M3 3a1 1 0 011-1h12a1 1 0 011 1v3a1 1 0 01-.293.707L12 11.414V15a1 1 0 01-.293.707l-2 2A1 1 0 018 17v-4.586L3.293 6.707A1 1 0 013 6V3z"
+                        clip-rule="evenodd" />
+                </svg>
+            </button>
+        </div>
+
+        <!-- Contenedor de filtros avanzados -->
+        <div id="advanced-filter-section" class="hidden bg-gray-100 p-6 rounded-lg shadow-md mb-6 space-y-4 border border-gray-200">
+
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-gray-700">Filtros Avanzados</h3>
+
+                <!-- Reset -->
+                <button type="button"
+                    onclick="window.location.href='{{ url_for('reseñas.get_reviews') }}'"
+                    class="px-4 py-2.5 bg-transparent text-amber-600 border border-amber-600 rounded-lg
+                        transition duration-150 ease-in-out hover:bg-amber-50 active:bg-amber-100
+                        focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2">
+                    Limpiar filtros
+                </button>
+            </div>
+
+            <!-- FILTROS (sin el campo estado) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+
+                <div>
+                    <label for="{{ filter_form.site_id.id }}" class="block text-sm font-medium text-gray-700 mb-1">
+                        Sitio
+                    </label>
+                    {{ filter_form.site_id(class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                                            focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm") }}
+                </div>
+
+                <div>
+                    <label for="{{ filter_form.rating.id }}" class="block text-sm font-medium text-gray-700 mb-1">
+                        Calificación
+                    </label>
+                    {{ filter_form.rating(class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                                            focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm") }}
+                </div>
+
+                <div class="md:col-span-2 lg:col-span-1 grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="{{ filter_form.date_from.id }}" class="block text-sm font-medium text-gray-700 mb-1">
+                            Fecha Desde
+                        </label>
+                        {{ filter_form.date_from(class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                                                    focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm") }}
+                    </div>
+
+                    <div>
+                        <label for="{{ filter_form.date_to.id }}" class="block text-sm font-medium text-gray-700 mb-1">
+                            Fecha Hasta
+                        </label>
+                        {{ filter_form.date_to(class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                                                focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm") }}
+                    </div>
+                </div>
+
+                <div>
+                    <label for="{{ filter_form.user_email.id }}" class="block text-sm font-medium text-gray-700 mb-1">
+                        Email Usuario
+                    </label>
+                    {{ filter_form.user_email(
+                        class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm 
+                            focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm",
+                        placeholder="Email del usuario..."
+                    ) }}
+                </div>
+            </div>
+        </div>
+
+        <!-- Botón de submit -->
+        <div class="flex justify-center mt-6 pt-4 border-t">
+            <button class="px-4 py-2.5 bg-amber-600 text-white rounded-lg transition duration-150 
+                        ease-in-out hover:bg-amber-700 active:bg-amber-800 focus:outline-none 
+                        focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 text-sm font-medium">
+                Buscar
+            </button>
+        </div>
+
+    </form>
+</div>
+
+
+    <div class="overflow-x-auto shadow-md sm:rounded-lg">
+        {% if not reviews %}
+                 <div class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4" role="alert">
+                    <p class="font-bold">No se encontraron reseñas</p>
+                    <p>Intenta ajustar los filtros o espera a que se creen nuevas reseñas.</p>
+                </div>
+        {% else %}
+            <table class="w-full text-sm text-left text-gray-500">
+                <thead class="text-xs text-gray-100 uppercase bg-amber-800">
+                        <tr>
+                            {% macro sort_link(column, title) %}
+                                {# Macro to generate sorting links for table headers #}
+                                {% set current_sort = request.args.get('sort', 'created_at') %}
+                                {% set current_order = request.args.get('order', 'desc') %}
+                                {% set new_order = 'asc' if current_sort == column and current_order == 'desc' else 'desc' %}
+                                {% set sort_params = request.args.to_dict() %}
+                                {% set _ = sort_params.update({'sort': column, 'order': new_order, 'page': 1}) %}
+                                <a href="{{ url_for('reseñas.get_reviews', **sort_params) }}" class="flex items-center space-x-1 hover:underline whitespace-nowrap">
+                                    <span>{{ title }}</span>
+                                    {% if current_sort == column %}
+                                        <span>{{ '▲' if current_order == 'asc' else '▼' }}</span>
+                                    {% else %}
+                                        <span class="opacity-50">⇅</span>
+                                    {% endif %}
+                                </a>
+                            {% endmacro %}
+                            <th scope="col" class="px-4 py-3">{{ sort_link('site', 'Sitio') }}</th>
+                            <th scope="col" class="px-4 py-3">{{ sort_link('user', 'Usuario') }}</th>
+                            <th scope="col" class="px-4 py-3 text-center">{{ sort_link('rating', 'Calificación') }}</th>
+                            <th scope="col" class="px-4 py-3">Contenido</th>
+                            <th scope="col" class="px-4 py-3 text-center">{{ sort_link('state', 'Estado') }}</th>
+                            <th scope="col" class="px-4 py-3">{{ sort_link('created_at', 'Fecha Creación') }}</th>
+                            <th scope="col" class="px-4 py-3 text-center">Acciones</th>
+                        </tr>
+                </thead>
+                <tbody>
+                    {% for review in reviews %}
+                    <tr class="bg-white border-b hover:bg-gray-50">
+                        <td class="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{{ review.site.name }}</td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <div class="text-sm font-medium text-gray-900">{{ review.user.name }} {{ review.user.surname }}</div>
+                            <div class="text-xs text-gray-500">{{ review.user.email }}</div>
+                        </td>
+                        <td class="px-4 py-3 text-center font-medium">
+                            {% for i in range(1, 6) %}
+                                <span class="{{ 'text-yellow-400' if i <= review.rating else 'text-gray-300' }}">★</span>
+                            {% endfor %}
+                            ({{ review.rating }})
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="tooltip-container">
+                                <button type="button"
+                                    onclick="openContentModal('{{ review.comment | escape }}', {{ review.id }}, '{{ review.state }}', '{{ request.query_string.decode() }}')"
+                                    class="tooltip-icon relative group">
+                                👀
+                                <span class="tooltip-text group-hover:block hidden absolute left-1/2 -translate-x-1/2 mt-2 
+                                            bg-gray-800 text-white text-xs py-1 px-2 rounded shadow">
+                                    {{ review.comment[:60] }}{% if review.comment|length > 60 %}...{% endif %}
+                                </span>
+                            </button>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                        {% if review.state == 'PENDING' %}
+                            <span class="chip chip-pending">Pendiente</span>
+                        {% elif review.state == 'APPROVED' %}
+                            <span class="chip chip-approved">Aprobada</span>
+                        {% elif review.state == 'REJECTED' %}
+                            <div class="relative inline-flex items-center justify-center">
+                                <span class="chip chip-rejected">Rechazada</span>
+                                {% if review.rejection_message %}
+                                    <div class="tooltip-container absolute right-[-1.2rem] top-1/2 -translate-y-1/2">
+                                        <button type="button"
+                                            onclick="openContentModal('{{ review.rejection_message | escape }}', {{ review.id }}, '{{ review.state }}', '{{ request.query_string.decode() }}')"
+                                            class="tooltip-icon relative group">
+                                        💬
+                                        <span class="tooltip-text group-hover:block hidden absolute left-1/2 -translate-x-1/2 mt-2 
+                                                    bg-gray-800 text-white text-xs py-1 px-2 rounded shadow">
+                                            {{ review.rejection_message[:60] }}{% if review.rejection_message|length > 60 %}...{% endif %}
+                                        </span>
+                                    </button>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <span class="chip">{{ review.state }}</span>
+                        {% endif %}
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap">{{ review.created_at }}</td>
+                        <td class="px-4 py-3 text-center space-x-2 whitespace-nowrap">
+                        {% if review.state == 'PENDING' %}
+                            
+                            <form action="{{ url_for('reseñas.approve_review', review_id=review.id) }}?{{ request.query_string.decode() }}" method="POST" class="inline">
+                                <button type="submit" class="text-green-600 hover:text-green-800" title="Aprobar">✔️</button>
+                            </form>
+
+                            <form onsubmit="return openRejectModal({{ review.id }}, '{{ request.query_string.decode() }}')" class="inline">
+                                <button type="button" onclick="openRejectModal({{ review.id }}, '{{ request.query_string.decode() }}')" class="text-red-600 hover:text-red-800" title="Rechazar">❌</button>
+                            </form>
+                        {% endif %}
+
+                        <form onsubmit="return openDeleteModal({{ review.id }}, '{{ review.comment[:30] | escape }}...', '{{ request.query_string.decode() }}')" class="inline">
+                            <button type="button" onclick="openDeleteModal({{ review.id }}, '{{ review.comment[:30] | escape }}...', '{{ request.query_string.decode() }}')" class="text-gray-500 hover:text-gray-700" title="Eliminar">🗑️</button>
+                        </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </div>
+
+    {% if pagination and pagination.pages > 1 %}
+    <div class="flex justify-between items-center mt-4 text-sm">
+        <span>Página {{ pagination.page }} de {{ pagination.pages }}</span>
+        <div class="space-x-2">
+            {% set page_params = request.args.to_dict() %}
+            {% if pagination.has_prev %}
+                {% set _ = page_params.update({'page': pagination.prev_num}) %}
+                <a href="{{ url_for('reseñas.get_reviews', **page_params) }}" class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">⬅️ Anterior</a>
+            {% endif %}
+            {% if pagination.has_next %}
+                {% set _ = page_params.update({'page': pagination.next_num}) %}
+                <a href="{{ url_for('reseñas.get_reviews', **page_params) }}" class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">Siguiente ➡️</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<div id="reject-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-75 flex justify-center items-center z-50 modal">
+    <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md modal-content">
+        <h3 class="text-lg font-medium text-gray-900 mb-4">Rechazar Reseña</h3>
+        <form id="reject-form" method="POST"> <div class="mb-4">
+                <label for="rejection-message" class="block text-sm font-medium text-gray-700 mb-1">Motivo del Rechazo (obligatorio, máx. 200 caracteres)</label>
+                <textarea id="rejection-message" name="rejection_message" rows="3" required maxlength="200" class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm"></textarea>
+                <div id="reject-char-count" class="text-xs text-gray-500 text-right mt-1">0 / 200</div>
+            </div>
+            <div class="flex justify-end space-x-2">
+                <button type="button" onclick="closeRejectModal()" class="px-4 py-2 bg-gray-300 text-gray-800 rounded hover:bg-gray-400">Cancelar</button>
+                <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700">Confirmar Rechazo</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div id="delete-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-75 flex justify-center items-center z-50 modal">
+    <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-md modal-content">
+        <h3 class="text-lg font-medium text-gray-900 mb-4">Eliminar Reseña</h3>
+        <p class="text-sm text-gray-600 mb-4">¿Estás seguro de que quieres eliminar esta reseña? Esta acción es definitiva.</p>
+        <p class="text-sm text-gray-500 mb-4 bg-gray-50 p-2 border rounded">"<span id="delete-review-comment"></span>"</p>
+        <form id="delete-form" method="POST"> <div class="flex justify-end space-x-2">
+                <button type="button" onclick="closeDeleteModal()" class="px-4 py-2 bg-gray-300 text-gray-800 rounded hover:bg-gray-400">Cancelar</button>
+                <button type="submit" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700">Confirmar Eliminación</button>
+            </div>
+        </form>
+    </div>
+</div>
+<div id="content-modal"
+     class="hidden fixed inset-0 bg-gray-600 bg-opacity-75 flex justify-center items-center z-50 modal">
+    <div class="bg-white p-6 rounded-lg shadow-xl w-full max-w-lg modal-content">
+
+        <h3 class="text-lg font-medium text-gray-900 mb-4">Detalle del Contenido</h3>
+
+        <p id="content-modal-text"
+           class="text-gray-700 whitespace-pre-wrap mb-6 bg-gray-50 p-3 rounded border"></p>
+
+        <div id="content-modal-actions" class="flex justify-end space-x-3">
+            <!-- Aquí se insertan dinámicamente los botones -->
+        </div>
+
+        <button id="close-content-modal"
+                class="absolute top-3 right-3 text-gray-400 hover:text-gray-600 text-xl font-bold">
+            ✖
+        </button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+<script>
+    // --- Logic for Advanced Filters ---
+    const filterToggleBtn = document.getElementById('filter-toggle-btn');
+    const advancedFilterSection = document.getElementById('advanced-filter-section'); // Refers to the advanced filter section
+
+    filterToggleBtn.addEventListener('click', () => {
+        // Toggle the visibility of the advanced filter section
+        advancedFilterSection.classList.toggle('hidden');
+    });
+
+    // --- Logic to show/hide advanced filter section on page load ---
+    const urlParams = new URLSearchParams(window.location.search);
+    let showAdvancedFiltersOnLoad = false;
+
+    // Check if any *advanced* filter parameter exists in the URL
+    ['site_id', 'rating', 'date_from', 'date_to', 'user_email'].forEach(key => {
+        if (urlParams.has(key) && urlParams.get(key) !== '' && urlParams.get(key) !== null) {
+            showAdvancedFiltersOnLoad = true;
+        }
+    });
+
+    // Also show if the 'state' filter is explicitly set to 'Todos' (empty string)
+    if (urlParams.get('state') === '') {
+       showAdvancedFiltersOnLoad = true;
+    }
+
+    // Apply initial visibility based on the check
+    if (showAdvancedFiltersOnLoad) {
+        advancedFilterSection.classList.remove('hidden');
+    } else {
+        advancedFilterSection.classList.add('hidden'); // Ensure it's hidden by default
+    }
+
+    // --- Logic for Modals ---
+    const rejectModal = document.getElementById('reject-modal');
+    const rejectForm = document.getElementById('reject-form');
+    const rejectMessageInput = document.getElementById('rejection-message');
+    const rejectCharCount = document.getElementById('reject-char-count');
+    const deleteModal = document.getElementById('delete-modal');
+    const deleteForm = document.getElementById('delete-form');
+    const deleteReviewCommentSpan = document.getElementById('delete-review-comment');
+
+    // --- Logic for Content Modal ---
+    const contentModal = document.getElementById("content-modal");
+    const contentModalText = document.getElementById("content-modal-text");
+    const contentModalActions = document.getElementById("content-modal-actions");
+
+    
+    // Se añade 'queryString' como parámetro y se usa para construir la 'action' del formulario.
+    
+    function openRejectModal(reviewId, queryString) { 
+        rejectForm.action = `/reseñas/${reviewId}/rechazar?${queryString}`; 
+        rejectMessageInput.value = ''; 
+        updateCharCount(); 
+        rejectModal.classList.remove('hidden'); 
+        rejectMessageInput.focus(); 
+    }
+    
+    function closeRejectModal() { rejectModal.classList.add('hidden'); }
+    function updateCharCount() { const currentLength = rejectMessageInput.value.length; rejectCharCount.textContent = `${currentLength} / 200`; }
+    rejectMessageInput.addEventListener('input', updateCharCount);
+    
+    function openDeleteModal(reviewId, commentSnippet, queryString) { 
+        deleteForm.action = `/reseñas/${reviewId}/borrar?${queryString}`; 
+        deleteReviewCommentSpan.textContent = commentSnippet; 
+        deleteModal.classList.remove('hidden'); 
+    }
+    
+    function closeDeleteModal() { deleteModal.classList.add('hidden'); }
+    [rejectModal, deleteModal].forEach(modal => { modal.addEventListener('click', (e) => { if (e.target === modal) { modal.classList.add('hidden'); } }); });
+
+    document.addEventListener("DOMContentLoaded", function () {
+        const dateFrom = document.getElementById("{{ filter_form.date_from.id }}");
+        const dateTo = document.getElementById("{{ filter_form.date_to.id }}");
+
+        if (!dateFrom || !dateTo) return;
+
+        // Cuando cambia "Fecha Desde"
+        dateFrom.addEventListener("change", () => {
+            if (dateFrom.value) {
+                // La fecha mínima que se puede poner en "Hasta"
+                dateTo.min = dateFrom.value;
+
+                // Si la fecha hasta actual es menor, la borro
+                if (dateTo.value && dateTo.value < dateFrom.value) {
+                    dateTo.value = "";
+                }
+            } else {
+                dateTo.min = "";
+            }
+        });
+
+        // Cuando cambia "Fecha Hasta"
+        dateTo.addEventListener("change", () => {
+            if (dateTo.value) {
+                // La fecha máxima que se puede poner en "Desde"
+                dateFrom.max = dateTo.value;
+
+                // Si la fecha desde actual es mayor, la borro
+                if (dateFrom.value && dateFrom.value > dateTo.value) {
+                    dateFrom.value = "";
+                }
+            } else {
+                dateFrom.max = "";
+            }
+        });
+    });
+    document.addEventListener("DOMContentLoaded", function () {
+        document.querySelectorAll(".tooltip-text").forEach(function (tooltip) {
+            const fullText = tooltip.textContent.trim();
+
+            if (fullText.length > 20) {
+                tooltip.textContent = fullText.substring(0, 60) + "...";
+            }
+        });
+    });
+
+    function openContentModal(text, reviewId, state, queryString) {
+
+        contentModalText.textContent = text;
+        contentModalActions.innerHTML = "";
+
+        // --- Botón ELIMINAR completamente rojo ---
+        contentModalActions.innerHTML += `
+            <form action="/reseñas/${reviewId}/borrar?${queryString}" method="POST">
+                <button class="px-4 py-2 bg-red-600 text-white border border-red-700 rounded 
+                            hover:bg-red-700 flex items-center gap-2">
+                    <span class="bg-white text-red-600 rounded-full px-1 font-bold">🗑️</span>
+                    Eliminar
+                </button>
+            </form>
+        `;
+
+        // --- Estado PENDIENTE: agregar botones ---
+        if (state === "PENDING") {
+
+            // Botón APROBAR: borde verde, fondo blanco
+            contentModalActions.innerHTML += `
+                <form action="/reseñas/${reviewId}/aprobar?${queryString}" method="POST">
+                    <button class="px-4 py-2 border border-green-600 text-green-700 bg-white rounded
+                                hover:bg-green-50 flex items-center gap-1">
+                        ✔ Aceptar
+                    </button>
+                </form>
+            `;
+
+            // Botón RECHAZAR: borde rojo, fondo blanco
+            contentModalActions.innerHTML += `
+                <button type="button"
+                        onclick="closeContentModal(); openRejectModal(${reviewId}, '${queryString}')"
+                        class="px-4 py-2 border border-red-600 text-red-700 bg-white rounded
+                            hover:bg-red-50 flex items-center gap-1">
+                    ❌ Rechazar
+                </button>
+            `;
+        }
+
+        contentModal.classList.remove("hidden");
+    }
+
+    document.getElementById("close-content-modal").onclick = closeContentModal;
+
+    function closeContentModal() {
+        contentModal.classList.add("hidden");
+    }
+
+    // Cerrar modal al hacer clic fuera del contenido
+    contentModal.addEventListener("click", (e) => {
+        if (e.target === contentModal) {
+            closeContentModal();
+        }
+    });
+</script>
+{% endblock %}

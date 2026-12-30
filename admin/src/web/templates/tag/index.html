@@ -1,0 +1,173 @@
+{% extends "layout.html" %}
+{% block title %}Gestión de Etiquetas{% endblock %}
+
+{% block content %}
+<div class="container mx-auto p-4">
+  <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+    <h1 class="text-2xl font-bold mb-4 md:mb-0">Gestión de Etiquetas</h1>
+      {% if check ("create_tag") %}
+        <div class="flex flex-col sm:flex-row items-start sm:items-center space-y-2 sm:space-y-0 sm:space-x-4">
+          <a href="{{ url_for('tags.create_tag') }}" 
+            class="px-4 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 w-full sm:w-auto text-center">
+            ➕ Crear Nueva Etiqueta
+          </a>
+        </div>
+      {% endif %}
+  </div>
+  <div class="mb-4" id="tags-table-container">
+    <form method="GET" action="{{ url_for('tags.get_tags') }}">
+      <div class="flex flex-col sm:flex-row items-center justify-center mb-4 mt-2 space-y-2 sm:space-y-0 sm:space-x-2">
+        <input 
+          type="text" 
+          name="search"
+          value="{{ search }}"
+          class="block w-full sm:w-64 px-4 py-2.5
+                 text-gray-800 border border-gray-300 rounded-lg
+                 bg-white placeholder-gray-400
+                 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:ring-opacity-70"
+          placeholder="🔍 Buscar por nombre..."
+        />
+        <div class="flex w-full sm:w-auto">
+          <button type="submit" 
+            class="px-4 py-2.5 bg-amber-600 text-white rounded-lg w-full sm:w-auto
+                   transition duration-150 ease-in-out
+                   hover:bg-amber-700 active:bg-amber-800
+                   focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2">
+            Buscar
+          </button>
+        </div>
+      </div>
+    </form>
+    <div class="text-sm text-gray-500 mb-2 justify-end flex">
+      Total de etiquetas: {{ pagination.total if pagination else tags|length }}
+    </div>
+    {% macro sort_link(column, title) %}
+      {% set new_order = 'asc' if sort_by != column or order == 'desc' else 'desc' %}
+        <a href="{{ url_for('tags.get_tags', sort_by=column, order=new_order, search=search, page=page) }}"
+          class="flex items-center space-x-1">
+          <span>{{ title }}</span>
+          {% if sort_by == column %}
+          <span>{{ '▲' if order == 'asc' else '▼' }}</span>
+          {% endif %}
+          <span class="text-xs opacity-70">⇅</span>
+        </a>
+    {% endmacro %}
+            {% if tags|length == 0 %}
+                <div class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4" role="alert">
+                  <p class="font-bold">No se encontraron etiquetas</p>
+                  <p>Intenta ajustar los filtros o agregar nuevas etiquetas.</p>
+                </div>
+            {% else %}
+              <div class="overflow-x-auto shadow-md sm:rounded-lg">
+                <table class="w-full text-sm text-left text-gray-500">
+                  <thead class="text-xs text-gray-100 uppercase bg-amber-800">
+                    <tr>
+                      <th scope="col" class="px-4 py-3 min-w-[200px]">{{ sort_link("name", "Nombre") }}</th>
+                      <th scope="col" class="px-4 py-3 min-w-[200px]">Slug</th>
+                      <th scope="col" class="px-4 py-3 min-w-[200px]">{{ sort_link("created_at", "Fecha creación") }}</th>
+                      {% if check ("create_tag") %}
+                        <th scope="col" class="px-4 py-3 min-w-[120px]">Acciones</th>
+                      {% endif %}
+                    </tr>
+                  </thead>
+                  <tbody class="list">
+                    {% for tag in tags %}
+                      <tr class="bg-white border-b hover:bg-gray-50">
+                        <td class="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{{ tag.name }}</td>
+                        <td class="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{{ tag.slug }}</td>
+                        <td class="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{{ tag.created_at or "-" }}</td>
+                        {% if check ("create_tag") %}
+                          <td class="px-4 py-3 whitespace-nowrap">
+                            <a href="{{ url_for('tags.edit_tag', tag_id=tag.id) }}" class="font-medium text-yellow-600 hover:underline mr-3">✏️</a>
+                            <button onclick="showTagModal({{ tag.id }}, '{{ tag.name }}')" class="font-medium text-red-600 hover:underline">🗑️</button>
+                          </td>
+                        {% endif %}
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>  
+              {% if pagination and pagination.pages > 1 %}
+                <div class="flex flex-col sm:flex-row justify-between items-center mt-4 text-sm space-y-2 sm:space-y-0">
+                  <span>Página {{ pagination.page }} de {{ pagination.pages }}</span>
+                  <div class="space-x-2">
+                    {% if pagination.has_prev %}
+                      <a href="{{ url_for('tags.get_tags', page=pagination.prev_num, sort_by=sort_by, order=order, search=search) }}"
+                      class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">⬅️ Anterior</a>
+                    {% endif %}
+                    {% if pagination.has_next %}
+                    <a href="{{ url_for('tags.get_tags', page=pagination.next_num, sort_by=sort_by, order=order, search=search) }}"
+                      class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">Siguiente ➡️</a>
+                    {% endif %}
+                  </div>
+                </div>
+              {% endif %}
+            {% endif %}
+    <div id="modal-tag-delete" class="hidden fixed inset-0 bg-gray-600/50 flex justify-center items-center z-50">
+      <div class="bg-white p-5 border shadow-lg rounded-md w-11/12 sm:w-96 mx-4">
+        <div class="mt-3 text-center">
+          <h3 class="text-lg leading-6 font-medium text-gray-900">Eliminar Etiqueta</h3>
+          <div class="mt-2 px-2 sm:px-7 py-3">
+            <p id="tag-delete-message" class="text-sm text-gray-500">
+              ¿Estás seguro de que quieres eliminar esta etiqueta? Esta acción no se puede deshacer.
+            </p>
+          </div>
+          <div class="items-center px-2 sm:px-4 py-3">
+            <button id="tag-delete-confirm" class="px-4 py-2 bg-red-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-300">
+              Eliminar
+            </button>
+            <button id="tag-delete-cancel" class="mt-2 px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300">
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const tagModalContainer = document.getElementById('modal-tag-delete');
+const tagCloseModalBtn = document.getElementById('tag-delete-cancel');
+const tagConfirmBtn = document.getElementById('tag-delete-confirm');
+const tagDeleteMessage = document.getElementById('tag-delete-message');
+let currentTagId = -1;
+
+function showTagModal(tagId, tagName) {
+  tagModalContainer.classList.remove('hidden');
+  currentTagId = tagId;
+  tagDeleteMessage.textContent = `¿Estás seguro de que quieres eliminar la Etiqueta "${tagName}"? Esta acción no se puede deshacer.`;
+}
+
+function closeTagModal() {
+  tagModalContainer.classList.add('hidden');
+}
+
+tagCloseModalBtn.addEventListener('click', closeTagModal);
+
+tagConfirmBtn.addEventListener('click', () => {
+  fetch(`/tags/${currentTagId}`, {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest'
+    }
+  })
+  .then(response => response.json())
+  .then(data => {
+    window.location.href = '/tags';
+  })
+  .catch(error => {
+    console.error('Error:', error);
+    window.location.href = '/tags';
+  });
+});
+
+tagModalContainer.addEventListener('click', (e) => {
+  if (e.target === tagModalContainer) {
+    closeTagModal();
+  }
+});
+</script>
+
+{% endblock %}

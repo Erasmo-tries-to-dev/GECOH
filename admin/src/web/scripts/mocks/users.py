@@ -1,0 +1,155 @@
+ADMIN_EMAIL = "sys_admin@mail.com"  # Referencia para creadores
+
+
+EXTRA_USERS = [
+    {
+        "email": "camila.fernandez@gmail.com",
+        "name": "Camila",
+        "surname": "Fernández",
+        "password": "pass1",
+    },
+    {
+        "email": "lucas.rodriguez@hotmail.com",
+        "name": "Lucas",
+        "surname": "Rodríguez",
+        "password": "pass2",
+    },
+    {
+        "email": "valentina.lopez@yahoo.com",
+        "name": "Valentina",
+        "surname": "López",
+        "password": "pass3",
+    },
+    {
+        "email": "mateo.garcia@outlook.com",
+        "name": "Mateo",
+        "surname": "García",
+        "password": "pass4",
+    },
+    {
+        "email": "sofia.martinez@live.com",
+        "name": "Sofía",
+        "surname": "Martínez",
+        "password": "pass5",
+    },
+    {
+        "email": "benjamin.sanchez@gmail.com",
+        "name": "Benjamín",
+        "surname": "Sánchez",
+        "password": "pass6",
+    },
+    {
+        "email": "isabella.romero@test.com",
+        "name": "Isabella",
+        "surname": "Romero",
+        "password": "pass7",
+    },
+    {
+        "email": "joaquin.diaz@mail.com",
+        "name": "Joaquín",
+        "surname": "Díaz",
+        "password": "pass8",
+    },
+    {
+        "email": "martina.torres@empresa.com",
+        "name": "Martina",
+        "surname": "Torres",
+        "password": "pass9",
+    },
+    {
+        "email": "santiago.ruiz@web.com",
+        "name": "Santiago",
+        "surname": "Ruiz",
+        "password": "pass10",
+    },
+    {
+        "email": "victoria.alvarez@site.org",
+        "name": "Victoria",
+        "surname": "Álvarez",
+        "password": "pass11",
+    },
+    {
+        "email": "felipe.benitez@edu.ar",
+        "name": "Felipe",
+        "surname": "Benítez",
+        "password": "pass12",
+    },
+    {
+        "email": "emilia.acosta@gob.ar",
+        "name": "Emilia",
+        "surname": "Acosta",
+        "password": "pass13",
+    },
+    {
+        "email": "bautista.flores@net.ar",
+        "name": "Bautista",
+        "surname": "Flores",
+        "password": "pass14",
+    },
+    {
+        "email": "catalina.medina@gmail.com",
+        "name": "Catalina",
+        "surname": "Medina",
+        "password": "pass15",
+    },
+    {
+        "email": "tomas.herrera@hotmail.com",
+        "name": "Tomás",
+        "surname": "Herrera",
+        "password": "pass16",
+    },
+    {
+        "email": "mia.suarez@yahoo.com",
+        "name": "Mía",
+        "surname": "Suárez",
+        "password": "pass17",
+    },
+    {
+        "email": "nicolas.castro@outlook.com",
+        "name": "Nicolás",
+        "surname": "Castro",
+        "password": "pass18",
+    },
+    {
+        "email": "julieta.gimenez@live.com",
+        "name": "Julieta",
+        "surname": "Giménez",
+        "password": "pass19",
+    },
+    {
+        "email": "lautaro.pereyra@test.com",
+        "name": "Lautaro",
+        "surname": "Pereyra",
+        "password": "pass20",
+    },
+    {
+        "email": "delfina.molina@mail.com",
+        "name": "Delfina",
+        "surname": "Molina",
+        "password": "pass21",
+    },
+    {
+        "email": "facundo.silva@empresa.net",
+        "name": "Facundo",
+        "surname": "Silva",
+        "password": "pass22",
+    },
+    {
+        "email": "josefina.rojas@web.com.ar",
+        "name": "Josefina",
+        "surname": "Rojas",
+        "password": "pass23",
+    },
+    {
+        "email": "agustin.ibarra@site.com",
+        "name": "Agustín",
+        "surname": "Ibarra",
+        "password": "pass24",
+    },
+    {
+        "email": "abril.luna@edu.com",
+        "name": "Abril",
+        "surname": "Luna",
+        "password": "pass25",
+    },
+]

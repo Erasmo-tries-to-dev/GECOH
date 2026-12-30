@@ -1,0 +1,1124 @@
+{% extends "layout.html" %}
+{% block title %}Detalle de Sitio{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% block head_extras %}
+{{ super() }}
+
+<style>
+  .select2-container {
+    width: 100% !important;
+  }
+</style>
+{% endblock %}
+<!--<link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.4.0/leaflet.css"
+/>-->
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.4.0/leaflet.js"></script>
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+    function isWithinMalvinasBounds(lat, lng) {
+        // Definición del Bounding Box de las Islas Malvinas
+        const latN = -50.6111; // Límite Superior (menos negativo)
+        const latS = -53.4619; // Límite Inferior (más negativo)
+        const lngW = -62.1606; // Límite Oeste (más negativo)
+        const lngE = -56.9971; // Límite Este (menos negativo)
+
+        return lat <= latN && lat >= latS && lng <= lngE && lng >= lngW;
+    }
+    function normalizeProvinceName(name) {
+        if (!name) return "";
+        return name
+            .trim()
+            .toLowerCase()
+            .replace(/\b(province|provincia|state|estado)\b/g, "")
+            .trim();
+    }
+
+    async function reverseGeocodeNominatim(lat, lng) {
+        try {
+            let city, state;
+            if (isWithinMalvinasBounds(lat, lng)) {
+                city = "Islas Malvinas";
+                state = "Tierra del Fuego";
+            } else {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&countrycodes=ar`;
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(
+                        `Error en la solicitud HTTP: ${response.status} ${response.statusText}`,
+                    );
+                }
+                const data = await response.json();
+                if (!data?.address) {
+                    console.warn("No se pudo obtener la dirección de Nominatim.");
+                    return;
+                }
+                const { address } = data;
+                city = address.city || address.town || address.village;
+                state  = address.state;
+            }
+            if (city) {
+                const $citySelect = $(".select2-enabled").first();
+                if ($citySelect.length) {
+                    let finalValueToSelect;
+                    const $matchingOption = $citySelect
+                        .find(`option`)
+                        .filter(
+                            (_index, element) =>
+                                $(element).text().trim() === city.trim(),
+                        )
+                        .first();
+                    if ($matchingOption.length) {
+                        finalValueToSelect = $matchingOption.val();
+                    } else if (
+                        $citySelect.data("select2")?.options?.options?.tags
+                    ) {
+                        finalValueToSelect = city;
+                        const newOption = new Option(
+                            city,
+                            finalValueToSelect,
+                            true,
+                            true,
+                        );
+                        $citySelect.append(newOption);
+                    } else {
+                        console.warn(
+                            `La ciudad "${city}" no está en la lista de opciones y no se permite agregarla.`,
+                        );
+                    }
+                    if (finalValueToSelect) {
+                        $citySelect.val(finalValueToSelect).trigger("change");
+                    }
+                }
+            }
+
+            if (state) {
+                const stateSelect = document.querySelector(
+                    'select[name="id_state"]',
+                );
+                if (stateSelect) {
+                    const normalizedState = normalizeProvinceName(state);
+                    const matchingOption = Array.from(stateSelect.options).find(
+                        (option) =>
+                            option.text.trim().toLowerCase() ===
+                            normalizedState,
+                    );
+                    if (matchingOption) {
+                        stateSelect.value = matchingOption.value;
+                        stateSelect.dispatchEvent(
+                            new Event("change", { bubbles: true }),
+                        );
+                    } else {
+                        console.warn(
+                            `El estado/provincia "${state}" no está en la lista de opciones.`,
+                        );
+                    }
+                }
+            }
+        } catch (error) {
+            console.error("Error en la geocodificación inversa:", error);
+            alert("Error al intentar obtener la dirección.");
+        }
+    }
+
+    var argentinaBounds = L.latLngBounds([
+        [-57.057, -98.56],
+        [-20.781, -32.637],
+    ]);
+    // Mapa Leaflet
+    var zoom = 13;
+    var argenmap = new L.tileLayer(
+        "https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png",
+        {
+            minZoom: 4,
+            maxZoom: 16,
+            bounds: argentinaBounds,
+        },
+    );
+    map = new L.map("map", {
+        center: new L.LatLng(-34.93, -57.95),
+        zoom: zoom,
+        zoomControl: true,
+        layers: [argenmap],
+        maxBounds: argentinaBounds,
+    });
+
+    var lat = {{ form.lat.data if form.lat.data }};
+    var lon = {{ form.lon.data if form.lon.data }};
+
+    L.marker([lat, lon]).addTo(map).bindPopup(`Coordenadas: ${lat}, ${lon}`).openPopup();
+
+    map.on("click", function (e) {
+        map.eachLayer(function (layer) {
+            if (layer instanceof L.Marker) {
+                map.removeLayer(layer);
+            }
+        });
+        var lat = e.latlng.lat.toFixed(4);
+        var lon = e.latlng.lng.toFixed(4);
+        document.getElementById("lat").value = lat;
+        document.getElementById("lon").value = lon;
+        reverseGeocodeNominatim(lat, lon);
+        L.marker([lat, lon]).addTo(map).bindPopup(`Coordenadas: ${lat}, ${lon}`).openPopup();
+    });
+</script>
+<script>
+    const selectedTagIds = new Set();
+    const tagsInput = document.getElementById('tags-input');
+    const tagSelector = document.getElementById('tag-selector');
+    const selectedTagsContainer = document.getElementById('selected-tags');
+    const noTagsMessage = document.getElementById('no-tags-message');
+    const choices = {{ form.tags.choices | tojson }};
+
+    for (const tag of {{ site.tags | tojson if site.tags else '[]' }})
+    selectedTagIds.add(tag.id);
+    renderTags();
+
+    function renderTags() {
+        selectedTagsContainer.innerHTML = '';
+        if (selectedTagIds.size === 0) {
+            selectedTagsContainer.appendChild(noTagsMessage);
+        } else {
+            selectedTagIds.forEach(id => {
+                const tagName = choices.find(choice => choice[0] === id)[1];
+                const tagElement = document.createElement('div');
+                tagElement.className = 'flex items-center bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-sm';
+                tagElement.innerHTML = `
+                    ${tagName}
+                    <button type="button" class="ml-2 text-amber-600 hover:text-amber-800 font-bold" onclick="removeTag(${id})">
+                        ×
+                    </button>
+                `;
+                selectedTagsContainer.appendChild(tagElement);
+            });
+        }
+
+        tagsInput.value = Array.from(selectedTagIds).join(',');
+    }
+
+    function addTag() {
+        const id = tagSelector.value;
+        if (id && !selectedTagIds.has(parseInt(id))) {
+            selectedTagIds.add(parseInt(id));
+            renderTags();
+        }
+        tagSelector.value = '';
+    }
+
+    function removeTag(id) {
+        selectedTagIds.delete(id);
+        renderTags();
+    }
+</script>
+
+<script>
+    let toogle = {{ 'true' if show_history else 'false' }};
+    document.addEventListener("DOMContentLoaded", () => {
+        const editContent = document.getElementById("edit-site-content");
+        const historyContent = document.getElementById("history-site-content");
+        const editButton = document.getElementById("edit-button");
+        const historyButton = document.getElementById("history-button");
+        const ACTIVE_CLASSES =
+            "bg-white text-amber-700 border border-gray-200 border-b-white -mb-px";
+        const INACTIVE_CLASSES =
+            "text-gray-500 hover:text-gray-700 border border-transparent hover:border-gray-300";
+
+        const toggleTab = (
+            activeButton,
+            inactiveButton,
+            showContent,
+            hideContent,
+        ) => {
+            if (showContent) showContent.style.display = "block";
+            if (hideContent) hideContent.style.display = "none";
+            if (activeButton && inactiveButton) {
+                activeButton.className = activeButton.className.replace(
+                    INACTIVE_CLASSES,
+                    ACTIVE_CLASSES,
+                );
+                inactiveButton.className = inactiveButton.className.replace(
+                    ACTIVE_CLASSES,
+                    INACTIVE_CLASSES,
+                );
+            }
+        };
+
+        if (toogle && editContent && historyContent) {
+            toggleTab(historyButton, editButton, historyContent, editContent);
+        } else if (editContent && historyContent) {
+            toggleTab(editButton, historyButton, editContent, historyContent);
+        }
+
+        editButton?.addEventListener("click", () => {
+            toggleTab(editButton, historyButton, editContent, historyContent);
+        });
+
+        historyButton?.addEventListener("click", () => {
+            toggleTab(historyButton, editButton, historyContent, editContent);
+            //toogle = true;
+        });
+    });
+</script>
+<link
+    href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css"
+    rel="stylesheet"
+/>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+    $(document).ready(function() {
+        $('.select2-enabled').select2({
+            tags: true,
+            tokenSeparators: [','],
+            theme: "default",
+            width: '100%',
+            containerCssClass: "select2-custom-container",
+            selectionContainerCssClass: "select2-custom-selection",
+            dropdownCssClass: "select2-custom-dropdown",
+            selectionContainerCssClass: 'mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm',
+
+        });
+    });
+</script>
+<script>
+    $(document).ready(function () {
+        let hoy = new Date().toISOString().split("T")[0];
+
+        $("#date_to").attr("max", hoy);
+        $("#date_to").on("change", function () {
+            let maxDate = $("#date_to").val();
+            $("#date_from").attr("max", maxDate);
+        });
+
+        $("#date_from").attr("max", hoy);
+        $("#date_from").on("change", function () {
+            let minDate = $("date_from").val();
+            $("#date_to").attr("min", minDate);
+        });
+    });
+</script>
+
+<script
+    src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"> // SortableJS para reordenar imágenes</script>
+
+<script>
+    const MAX_IMAGES = 10;
+    const MAX_SIZE_MB = 5;
+    // Clase principal para la gestión de imágenes (Edición)
+    class ImageManager {
+        constructor() {
+            this.uniqueIdCounter = 0;// Auxiliar para IDs únicos internos
+            this.imageCount = {{ site.images | length }}; // Cantidad inicial (existentes)
+            this.init();
+        }
+
+    init() {
+        this.initSortable(); // Inicializar SortableJS "Drag and Drop"
+        this.renderExistingImages(); // Renderizar imágenes existentes
+        this.setupEventListeners(); // Configurar botones y envio al form
+        this.updateCounter(); // Actualizar contador de imágenes
+    }
+    // Muestra errores en el HTML en lugar de un alert()
+    showError(message) {
+        const errorContainer = document.getElementById('js-form-errors');
+
+        if (errorContainer) {
+            errorContainer.innerHTML = `
+                <div class="p-4 rounded-lg border bg-red-100 border-red-300 text-red-800 mb-4" role="alert">
+                    <p class="font-bold">Atención:</p>
+                    <ul class="list-disc list-inside">
+                        <li>${message}</li>
+                    </ul>
+                </div>
+            `;
+            errorContainer.scrollIntoView({ behavior: 'smooth' });
+        } else {
+            alert(message);
+        }
+    }
+    // Convierte el JSON de imágenes del servidor en elementos visuales HTML
+    renderExistingImages() {
+        // Obtener imágenes existentes desde el backend y transformarlas en json
+        const siteImages = {{ site.images | tojson if site.images else '[]'
+    }};
+
+    if (siteImages.length === 0) {
+        return;
+    }
+
+    //Crea un nuevo nodo para cada imagen existente
+    siteImages.forEach(img => {
+
+        const template = document.getElementById('existingImageTemplate');
+        if (!template) {
+            console.error("❌ Template 'existingImageTemplate' no encontrado");
+            return;
+        }
+
+        const clone = template.content.cloneNode(true);
+        const root = clone.querySelector(".image-item");
+
+        // Llenar datos (src, titulo, id, etc.)
+        const imgElement = root.querySelector("img.preview");
+        if (imgElement) {
+            imgElement.src = img.public_url;
+            imgElement.alt = img.alt_title;
+        }
+
+        // Asignar valores a los inputs
+        const existingIdInput = root.querySelector('.existing-id');
+        const titleInput = root.querySelector('.title-input');
+        const descriptionInput = root.querySelector('.description-input');
+        const orderInput = root.querySelector('.order-input');
+        const coverRadio = root.querySelector('.cover-radio');
+        const deleteBtn = root.querySelector('.delete-existing-btn');
+
+        if (existingIdInput) existingIdInput.value = img.id;
+        if (titleInput) titleInput.value = img.alt_title;
+        if (descriptionInput) descriptionInput.value = img.description || '';
+        if (orderInput) orderInput.value = img.order || 0;
+        if (coverRadio) {
+            coverRadio.checked = img.is_cover || false;
+            coverRadio.value = `existing_${img.id}`;
+        }
+        // Configurar Botón Eliminar
+        if (deleteBtn) {
+            deleteBtn.setAttribute('data-image-id', img.id);
+            deleteBtn.addEventListener('click', () => {
+                this.removeExistingImage(root, img.id);
+            });
+        }
+
+        // Configurar Radio Button de portada
+        if (coverRadio) {
+            coverRadio.addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    this.setCover(`existing_${img.id}`);
+                }
+            });
+        }
+
+        // Configurar evento para validación de título
+        if (titleInput) {
+            titleInput.addEventListener('input', (e) => {
+                this.validateTitle(e.target);
+            });
+        }
+
+        // Agregar al DOM
+        const container = document.getElementById("imagesContainer");
+        if (container) {
+            container.appendChild(clone);
+        }
+    });
+
+    this.updateCounter();
+}
+
+    // Agrega una ranura para subir una imagen NUEVA
+    addNewImage() {
+        if (this.imageCount >= MAX_IMAGES) {
+            this.showError(`Máximo ${MAX_IMAGES} imágenes permitidas`);
+            return;
+        }
+
+        const template = document.getElementById('newImageTemplate');
+        const clone = template.content.cloneNode(true);
+        const container = document.getElementById('imagesContainer');
+
+        const imageElement = clone.querySelector('.image-item');
+        // Generamos un ID temporal (se corregirá al guardar)
+        this.uniqueIdCounter++;
+        const imageId = `new_${this.uniqueIdCounter}`;
+        imageElement.dataset.id = imageId;
+
+        // Configurar el valor único para el radio button
+        const coverRadio = imageElement.querySelector('.cover-radio');
+        if (coverRadio) {
+            coverRadio.value = imageId;
+        }
+
+        // Evento borrar
+        imageElement.querySelector('.delete-btn').addEventListener('click', () => {
+            this.removeImage(imageElement);
+        });
+
+        imageElement.querySelector('.cover-radio').addEventListener('change', (e) => {
+            if (e.target.checked) {
+                this.setCover(imageId);
+            }
+        });
+        // Evento para previsualizar la imagen al seleccionarla
+        imageElement.querySelector('.file-input').addEventListener('change', (e) => {
+            this.previewImage(e.target, imageElement.querySelector('.preview'));
+            this.validateFile(e.target);
+        });
+
+        imageElement.querySelector('.title-input').addEventListener('input', (e) => {
+            this.validateTitle(e.target);
+        });
+
+        container.appendChild(clone);
+        this.imageCount++;
+        this.updateCounter();
+        this.updateOrders();
+
+    }
+    // Elimina imágenes que YA existen en BD (Soft Delete)
+    removeExistingImage(imageElement, imageId) {
+
+        // Verificar si es la imagen de portada
+        const isCover = imageElement.querySelector('.cover-radio').checked;
+        if (isCover) {
+            this.showError('No se puede eliminar la imagen de portada. Primero selecciona otra imagen como portada.');
+            return;
+        }
+
+        // 1. Crear input hidden para avisar al backend que debe borrarla
+        const deleteInput = document.createElement('input');
+        deleteInput.type = 'hidden';
+        deleteInput.name = 'delete_images[]';
+        deleteInput.value = imageId;
+        imageElement.appendChild(deleteInput);
+
+        // 2. Ocultar visualmente
+        imageElement.style.display = 'none';
+        // 3. Deshabilitar inputs internos para que no interfieran en validaciones
+        const inputs = imageElement.querySelectorAll('input, select, textarea');
+        inputs.forEach(input => {
+            if (input.name !== 'delete_images[]') {
+                input.disabled = true;
+            }
+        });
+        this.imageCount--;
+        this.updateCounter();
+
+    }
+    // Elimina imágenes NUEVAS del DOM (antes de subir)
+    removeImage(imageElement) {
+        imageElement.remove();
+        this.imageCount--;
+        this.updateCounter();
+        this.updateOrders();
+
+        // Si borramos la portada seleccionada, pasamos la portada al primero que encontremos
+        if (imageElement.querySelector('.cover-radio').checked) {
+            const firstImage = document.querySelector('.image-item');
+            if (firstImage) {
+                firstImage.querySelector('.cover-radio').checked = true;
+                this.setCover(firstImage.dataset.id);
+            }
+        }
+    }
+    // Asegura que visualmente solo haya un radio button marcado
+    setCover(imageId) {
+        document.querySelectorAll('.cover-radio').forEach(radio => {
+            radio.checked = false;
+        });
+
+        const coverRadio = document.querySelector(`[value="${imageId}"]`);
+        if (coverRadio) {
+            coverRadio.checked = true;
+        }
+    }
+    // Lee el archivo local y muestra la miniatura
+    previewImage(fileInput, imgElement) {
+        const file = fileInput.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imgElement.src = e.target.result;
+                imgElement.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+    // Validaciones de tamaño y tipo de archivo
+    validateFile(fileInput) {
+        const file = fileInput.files[0];
+        if (!file) return;
+
+        const errorElement = fileInput.parentNode.querySelector('.file-error');
+
+        // Validar tipo
+        const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+        if (!allowedTypes.includes(file.type)) {
+            errorElement.textContent = 'Formato no permitido. Use JPG, PNG o WEBP.';
+            fileInput.value = '';
+            return;
+        }
+
+        // Validar tamaño
+        if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+            errorElement.textContent = `El archivo supera los ${MAX_SIZE_MB}MB.`;
+            fileInput.value = '';
+            return;
+        }
+        errorElement.textContent = '';
+    }
+
+    // Validación simple de título requerido
+    validateTitle(titleInput) {
+        const errorElement = titleInput.parentNode.querySelector('.title-error');
+        if (!titleInput.value.trim()) {
+            errorElement.textContent = 'El título es obligatorio';
+        } else {
+            errorElement.textContent = '';
+        }
+    }
+    // Librería externa para arrastrar y soltar (orden)
+    initSortable() {
+        const container = document.getElementById('imagesContainer');
+        if (container) {
+            new Sortable(container, {
+                animation: 150,
+                onEnd: () => this.updateOrders() // Actualizar orden al soltar
+            });
+        }
+    }
+
+    // Actualiza los inputs hidden de orden (0, 1, 2...)
+    updateOrders() {
+        document.querySelectorAll('.image-item:not([style*="display: none"])').forEach((item, index) => {
+            item.querySelector('.order-input').value = index;
+        });
+    }
+
+    // Actualiza el contador de imágenes visibles
+    updateCounter() {
+        const counter = document.getElementById('imageCounter');
+        if (counter) {
+            // Contar solo las imágenes visibles (no eliminadas)
+            const visibleImages = document.querySelectorAll('#imagesContainer .image-item:not([style*="display: none"])');
+            this.imageCount = visibleImages.length;
+            counter.textContent = `${this.imageCount}/${MAX_IMAGES}`;
+        }
+    }
+
+    setupEventListeners() {
+        // Botón Agregar
+        document.getElementById('addImageBtn')?.addEventListener('click', () => {
+            this.addNewImage();
+        });
+        // Intercepción del Envío del Formulario
+        document.querySelector('form')?.addEventListener('submit', (e) => {
+            // Reasignar valores únicos a imágenes nuevas antes de enviar
+            const newImages = document.querySelectorAll('.new-image');
+            newImages.forEach((row, index) => {
+                const radio = row.querySelector('.cover-radio');
+                if (radio) {
+                    radio.value = `new_${index}`;
+                }
+            });
+            if (!this.validateForm()) {
+                e.preventDefault();
+            }
+        });
+    }
+
+    // Comprobación final antes de enviar
+    validateForm() {
+        const images = document.querySelectorAll('.image-item:not([style*="display: none"])');
+        const hasCover = Array.from(images).some(item =>
+            item.querySelector('.cover-radio').checked
+        );
+
+        const emptyTitles = Array.from(images).filter(item => {
+            const titleInput = item.querySelector('.title-input');
+            return titleInput && !titleInput.value.trim();
+        });
+
+        const missingFiles = Array.from(images).filter(item => {
+            const fileInput = item.querySelector('.file-input');
+            return fileInput && !fileInput.files[0] && item.classList.contains('new-image');
+        });
+
+        const errors = [];
+
+        // Solo validar portada si hay imágenes
+        if (images.length > 0) {
+            if (!hasCover) {
+                errors.push('Debe seleccionar una imagen como portada');
+            }
+
+            if (emptyTitles.length > 0) {
+                errors.push('Todas las imágenes deben tener un título');
+            }
+
+            if (missingFiles.length > 0) {
+                errors.push('Todas las imágenes nuevas deben tener un archivo');
+            }
+        }
+        const errorContainer = document.getElementById('js-form-errors');
+
+        if (errorContainer) errorContainer.innerHTML = '';
+
+        if (errors.length > 0) {
+            // Formatear errores como lista HTML
+            const errorList = errors.map(err => `<li>${err}</li>`).join('');
+
+            if (errorContainer) {
+                errorContainer.innerHTML = `
+                <div class="p-4 rounded-lg border bg-red-100 border-red-300 text-red-800 mb-4" role="alert">
+                    <p class="font-bold">Errores en las imágenes:</p>
+                    <ul class="list-disc list-inside">
+                        ${errorList}
+                    </ul>
+                </div>
+            `;
+                // Scroll hacia el error para que el usuario lo vea
+                errorContainer.scrollIntoView({ behavior: 'smooth' });
+            } else {
+                // Fallback por si no encuentra el div (seguridad)
+                alert('Errores:\n' + errors.join('\n'));
+            }
+            return false;
+        }
+
+        return true;
+    }
+}
+    // Inicialización al cargar la página
+    document.addEventListener('DOMContentLoaded', () => {
+        window.imageManager = new ImageManager();
+    });
+</script>
+
+{% endblock %} {% block content %}
+
+<div class="container mx-auto px-4 py-8">
+    <h1 class="text-4xl font-bold text-gray-800 mb-6 text-center">
+        Detalle de Sitio
+    </h1>
+    <div class="max-w-5xl mx-auto">
+        <div class="flex border-b border-gray-200">
+            <a
+                id="edit-button"
+                class="px-6 py-2 text-sm font-medium rounded-t-lg cursor-pointer bg-white text-amber-700 border border-gray-200 border-b-white -mb-px focus:outline-none transition duration-150"
+            >
+                Editar
+            </a>
+
+            {% if check("view_history") %}
+            <a
+                id="history-button"
+                class="px-6 py-2 text-sm font-medium rounded-t-lg cursor-pointer text-gray-500 hover:text-gray-700 border border-transparent hover:border-gray-300 focus:outline-none transition duration-150"
+            >
+                Historial
+            </a>
+            {% endif %}
+            <div class="flex-1 border-b border-gray-200"></div>
+        </div>
+
+        <div
+            class="bg-white p-6 md:p-8 rounded-b-lg rounded-tr-lg shadow-md -mt-px"
+            id="edit-site-content"
+            style="display: block"
+        >
+            <form
+                method="POST"
+                action="{{ url_for('sites.edit_site', site_id=site.id) }}"
+                class="space-y-6"
+                enctype="multipart/form-data"
+            >
+                {{ form.hidden_tag() }}
+                <div class="mb-4">
+                    <div id="map" class="h-64 w-full mb-4 relative z-10"></div>
+                </div>
+
+                <div class="mb-4 flex justify-center space-x-4">
+                    <div class="mb-4">
+                        {{ form.lat.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.lat( id="lat",class="mt-1
+                        block w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm", readonly=True) }} {%
+                        for error in form.lat.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-4">
+                        {{ form.lon.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.lon( id="lon",class="mt-1
+                        block w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm", readonly=True) }} {%
+                        for error in form.lon.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <div class="mb-4">
+                        {{ form.name.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.name(class="mt-1 block w-full
+                        px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                        focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.name.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="mb-4">
+                    {{ form.des_short.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.des_short(class="mt-1 block
+                    w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.des_short.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    {{ form.des_long.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.des_long(class="mt-1 block w-full
+                    px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.des_long.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    {{ form.opening_year.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.opening_year(class="mt-1 block
+                    w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.opening_year.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    {{ form.condition.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.condition(class="mt-1 block
+                    w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.condition.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    {{ form.id_category.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.id_category(class="mt-1 block
+                    w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.id_category.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    {{ form.id_state.label(class="block text sm font-medium
+                    text-gray-700") }} {{ form.id_state(class=" mt-1 block
+                    w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.id_state.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    {{ form.id_city.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.id_city(class="select2-enabled
+                    mt-1 block w-full px-3 py-2 border border-gray-300
+                    rounded-md shadow-sm focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm") }} {% for error in
+                    form.id_city.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2"
+                        >Etiquetas</label
+                    >
+                    <div class="flex space-x-2 mb-2">
+                        <select
+                            id="tag-selector"
+                            class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm"
+                        >
+                            <option value="">
+                                Selecciona una etiqueta para agregar...
+                            </option>
+                            {% for tag_id, tag_name in form.tags.choices %}
+                            <option value="{{ tag_id }}">{{ tag_name }}</option>
+                            {% endfor %}
+                        </select>
+                        <button
+                            type="button"
+                            onclick="addTag()"
+                            class="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        >
+                            Agregar
+                        </button>
+                    </div>
+                    <div
+                        id="selected-tags"
+                        class="flex flex-wrap gap-2 p-2 border border-gray-300 rounded-md min-h-12"
+                    >
+                        <span id="no-tags-message" class="text-gray-400"
+                            >No hay etiquetas seleccionadas</span
+                        >
+                    </div>
+                </div>
+                <input
+                    type="hidden"
+                    id="tags-input"
+                    name="tags-form"
+                    value=""
+                />
+
+                <div class="flex item-center mb-4 space-x-2">
+                    {{ form.visible.label(class="block text-sm font-medium
+                    text-gray-700") }} {{ form.visible(class="h-4 w-4 mt-1
+                    text-2xl") }} {% for error in form.visible.errors %}
+                    <span class="text-red-600 text-sm">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <hr class="my-8">
+
+                    <div class="border-t pt-6">
+                        <h2 class="text-xl font-semibold text-gray-800 mb-4">Imágenes del Sitio</h2>
+
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                            <p class="text-sm text-blue-800">
+                                <strong>Información:</strong> Puedes agregar hasta 10 imágenes (max 5 MB c/u).
+                                Formatos: JPG, PNG, WEBP.
+                                Si hay imágenes, una debe ser marcada como portada.
+                            </p>
+                        </div>
+
+                        <div class="mb-4">
+                            <button type="button" id="addImageBtn"
+                                    class="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700">
+                                + Agregar Nueva Imagen
+                            </button>
+                            <span class="ml-4 text-sm text-gray-600">
+                                Imágenes: <span id="imageCounter">{{ site.images | length }}/{{ MAX_IMAGES }}</span>
+                            </span>
+                        </div>
+
+                        <div id="imagesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+                        </div>
+
+                        
+
+                        <div class="flex justify-between">
+                            <a href="{{ url_for('sites.get_sites') }}"
+                            class="px-6 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700">
+                                Volver
+                            </a>
+                            {{ form.submit(class="px-6 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700") }}
+                        </div>
+                    <div id="js-form-errors" class="mb-4 mt-4"> </div>
+                </form>
+            </div>
+        </div>
+        {% if check("view_history") %}
+        <div
+            class="bg-white p-6 md:p-8 rounded-b-lg rounded-tr-lg shadow-md -mt-px"
+            id="history-site-content"
+            style="display: none"
+        >
+            <form
+                method="GET"
+                action="{{ url_for('sites.edit_site', site_id=site.id) }}"
+                class="mb-6 space-y-4"
+            >
+                <div>
+                    {{ filter.users.label(class="block text-sm font-medium
+                    text-gray-700 mb-1") }} {{ filter.users(class="block w-full
+                    px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm", placeholder="Nombre del
+                    sitio") }}
+                </div>
+                <div>
+                    {{ filter.action.label(class="block text-sm font-medium
+                    text-gray-700 mb-1") }} {{ filter.action(class="block w-full
+                    px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                    focus:outline-none focus:ring-amber-500
+                    focus:border-amber-500 sm:text-sm", placeholder="Nombre del
+                    sitio") }}
+                </div>
+                <div class="flex space-x-4">
+                    <div class="flex-1">
+                        {{ filter.date_from.label(class="block text-sm
+                        font-medium text-gray-700 mb-1") }} {{
+                        filter.date_from(class="block w-full px-3 py-2 border
+                        border-gray-300 rounded-md shadow-sm focus:outline-none
+                        focus:ring-amber-500 focus:border-amber-500 sm:text-sm",
+                        placeholder="Fecha de inicio",max="") }} {% for error in
+                        filter.date_from.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="flex-1">
+                        {{ filter.date_to.label(class="block text-sm font-medium
+                        text-gray-700 mb-1") }} {{ filter.date_to(class="block
+                        w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm", placeholder="Fecha
+                        de fin", max="",min="") }} {% for error in
+                        filter.date_to.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="flex items-end">
+                        {{ filter.submit(class="px-4 py-2 bg-amber-600
+                        text-white rounded-md hover:bg-amber-700
+                        focus:outline-none focus:ring-amber-500") }}
+                    </div>
+                </div>
+                <input
+                    type="hidden"
+                    name="show_history"
+                    id="show-history-input"
+                    value="{{ 'false' if request.args.get('show_history') == 'false' else 'true' }}"
+                />
+            </form>
+
+            {% if history|length == 0 %}
+            <div
+                class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4"
+                role="alert"
+            >
+                <p class="font-bold">No hay historial para mostrar</p>
+            </div>
+            {% else %}
+            <div class="overflow-x-auto min-w-full align-middle">
+                <table
+                    class="w-full text-sm text-left rtl:text-right text-gray-500"
+                >
+                    <thead class="text-xs text-gray-100 uppercase bg-amber-800">
+                        <tr>
+                            <th scope="col" class="p-3">Usuario</th>
+                            <th scope="col" class="p-3">Sitio</th>
+                            <th scope="col" class="p-3">Operacion</th>
+                            <th scope="col" class="p-3">Fecha</th>
+                        </tr>
+                    </thead>
+                    <tbody class="list">
+                        {% for history_item in history %}
+                        <tr class="bg-white border-b hover:bg-gray-50">
+                            <td class="p-3 font-medium text-gray-900">
+                                {{history_item["user_name"]}}
+                            </td>
+                            <td class="p-3 font-medium text-gray-900">
+                                {{history_item["site_name"]}}
+                            </td>
+                            <td class="p-3 font-medium text-gray-900">
+                                {{history_item["operation"]}}
+                            </td>
+                            <td class="p-3 font-medium text-gray-900">
+                                {{history_item["created_at"]}}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="flex justify-between items-center m-4 text-sm">
+                    <span
+                        >Página {{ page_history }} de {{ total_pages_history
+                        }}</span
+                    >
+                    <div class="space-x-2">
+                        {% if page_history > 1 %}
+                        <a
+                            href="{{ url_for('sites.edit_site', page_history=page_history-1 , site_id=site.id, show_history=True) }}"
+                            class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300"
+                            >⬅️ Anterior</a
+                        >
+                        {% endif %} {% if page_history < total_pages_history %}
+                        <a
+                            href="{{ url_for('sites.edit_site', page_history=page_history+1, site_id=site.id, show_history=True) }}"
+                            class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300"
+                            >Siguiente ➡️</a
+                        >
+                        {% endif %}
+                    </div>
+                </div>
+
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+        <template id="existingImageTemplate">
+            <div class="image-item border rounded-lg bg-white p-3 shadow-sm existing-image">
+                <img class="w-full h-32 object-cover rounded mb-2 preview">
+                <input type="hidden" class="existing-id" name="existing_ids[]" value="">
+                <div class="mb-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Título *</label>
+                    <input type="text" class="title-input block w-full px-3 py-1 border rounded" name="image_titles[]"
+                        placeholder="Título de la imagen" required>
+                </div>
+                <div class="mb-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
+                    <textarea class="description-input block w-full px-3 py-1 border rounded" name="image_descriptions[]"
+                        placeholder="Descripción opcional"></textarea>
+                </div>
+                <input type="hidden" class="order-input" name="image_orders[]" value="0">
+                <div class="flex justify-between items-center mt-3">
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="radio" name="cover_image" class="cover-radio" value="existing_{% raw %}{{id}}{% endraw %}">
+                        Marcar como portada
+                    </label>
+        
+                    <button type="button" class="delete-existing-btn text-red-600 hover:text-red-800 text-sm"
+                        data-image-id="{% raw %}{{id}}{% endraw %}">
+                        🗑️ Eliminar
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <template id="newImageTemplate">
+            <div class="image-item border rounded-lg bg-white p-3 shadow-sm new-image">
+                <img class="w-full h-32 object-cover rounded mb-2 preview" style="display: none;">
+        
+                <div class="mb-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Título *</label>
+                    <input type="text" class="title-input block w-full px-3 py-1 border rounded" name="new_image_titles[]"
+                        placeholder="Título de la imagen" required>
+                    <div class="title-error text-red-500 text-xs mt-1"></div>
+                </div>
+        
+                <div class="mb-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
+                    <textarea class="block w-full px-3 py-1 border rounded description-input" name="new_image_descriptions[]"
+                        placeholder="Descripción opcional"></textarea>
+                </div>
+        
+                <div class="mb-2">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Archivo *</label>
+                    <input type="file" class="file-input block w-full text-sm text-gray-900 border rounded cursor-pointer"
+                        name="new_image_files[]" accept="image/png, image/jpeg, image/webp" required>
+                    <div class="file-error text-red-500 text-xs mt-1"></div>
+                </div>
+        
+                <input type="hidden" class="order-input" name="new_image_orders[]" value="0">
+        
+                <div class="flex justify-between items-center mt-3">
+                    <label class="flex items-center gap-2 text-sm">
+                        <input type="radio" name="cover_image" class="cover-radio" value="">
+                        Marcar como portada
+                    </label>
+        
+                    <button type="button" class="delete-btn text-red-600 hover:text-red-800 text-sm">
+                        ❌ Eliminar
+                    </button>
+                </div>
+            </div>
+        </template>
+    </div>
+    {% endblock %}
+</div>

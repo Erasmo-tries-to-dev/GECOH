@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
+    <link rel="shortcut icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
+
+    <title>{% block title %}Sitios Históricos{% endblock %}</title>
+    {% block head_extras %}{% endblock %}
+</head>
+
+<body class="bg-gray-50 text-gray-800">
+    <aside id="sidebar"
+        class="bg-amber-700 text-white w-64 fixed inset-y-0 left-0 transform -translate-x-full md:translate-x-0 transition-transform duration-300 ease-in-out z-40 flex flex-col">
+
+        <div class="p-4 border-b border-amber-600">
+            <a href="{{ url_for('home') }}" class="flex items-center space-x-2">
+                <img src="{{ url_for('static', filename='logo.jpeg') }}" alt="Logo de Gecoh"
+                    class="h-12 w-12 rounded-full border-2 border-white object-cover" />
+                <div>
+                    <h1 class="text-xl font-bold">Sitios Históricos</h1>
+                    <p class="text-amber-200 text-sm">Panel de Administración</p>
+                </div>
+            </a>
+        </div>
+
+        <nav class="flex-1 p-4 space-y-2 overflow-y-auto">
+            {% if check("view_sites") %}
+            <a href="#" onclick="window.location.href='/sites'"
+                class="block py-2 px-4 hover:bg-amber-600 rounded font-medium flex items-center space-x-3">
+                <span>🏛️</span><span>Gestión de sitios históricos</span>
+            </a>
+            {% endif %}
+            
+            {% if check("view_users") %}
+            <a href="{{ url_for('user_management.user_management_list') }}"
+                class="block py-2 px-4 hover:bg-amber-600 rounded font-medium flex items-center space-x-3">
+                <span>👥</span><span>Gestión de usuarios</span>
+            </a>
+            {% endif %}
+
+            {% if check("view_reviews") %}
+            <a href="{{ url_for('reseñas.get_reviews') }}"
+                class="block py-2 px-4 hover:bg-amber-600 rounded font-medium flex items-center space-x-3">
+                <span>✍️</span><span>Gestión de reseñas</span>
+            </a>
+            {% endif %}
+
+            {% if check("view_flags") %}
+            <a href="#" onclick="window.location.href='/flags'"
+                class="block py-2 px-4 hover:bg-amber-600 rounded font-medium flex items-center space-x-3">
+                <span>🚩</span><span>Gestión de flags</span>
+            </a>
+            {% endif %}
+        </nav>
+
+        <div class="p-4 border-t border-amber-600 relative">
+            <button class="dropdown-toggle w-full text-left py-2 px-4 text-white hover:bg-amber-600 rounded flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <span>👤</span><span>Cuenta</span>
+                </div>
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                </svg>
+            </button>
+            <div class="dropdown-menu hidden absolute bottom-full left-0 mb-2 w-full bg-amber-600 rounded shadow-lg z-50">
+                <a href="{{ url_for('user_management.my_profile') }}" class="block py-2 px-4 text-white hover:bg-amber-500 rounded flex items-center space-x-3">
+                    <span>📝</span><span>Ver perfil</span>
+                </a>
+                <a href="{{ url_for('login.logout') }}" class="block py-2 px-4 text-white hover:bg-amber-500 rounded flex items-center space-x-3">
+                    <span>🚪</span><span>Cerrar sesión</span>
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="md:ml-64 flex-1 flex flex-col">
+        <header class="bg-amber-700 text-white shadow-md md:hidden sticky top-0 z-30">
+            <div class="px-4 py-3 flex justify-between items-center">
+                <a href="{{ url_for('home') }}" class="flex items-center space-x-2">
+                    <img src="{{ url_for('static', filename='logo.jpeg') }}" alt="Logo de Gecoh"
+                        class="h-10 w-10 rounded-full border-2 border-white object-cover" />
+                    <h1 class="text-xl font-bold">Sitios Históricos</h1>
+                </a>
+                <button id="mobile-menu-button" class="p-2 focus:outline-none">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                    </svg>
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-1 p-4">
+            <div class="fixed top-4 right-4 z-50 w-full max-w-sm">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                <div class="space-y-2">
+                    {% for category, message in messages %}
+                    <div class="alert alert-{{ category }} flashed-message p-3 rounded-lg shadow-lg break-words">
+                        {{ message }}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+                {% endwith %}
+            </div>
+            
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    <div id="sidebar-overlay" class="fixed inset-0 bg-black bg-opacity-50 z-30 hidden md:hidden"></div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            const sidebar = document.getElementById("sidebar");
+            const overlay = document.getElementById("sidebar-overlay");
+            const mobileMenuButton = document.getElementById("mobile-menu-button");
+
+            function openMenu() {
+                sidebar.classList.remove("-translate-x-full");
+                overlay.classList.remove("hidden");
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeMenu() {
+                sidebar.classList.add("-translate-x-full");
+                overlay.classList.add("hidden");
+                document.body.style.overflow = '';
+            }
+
+            mobileMenuButton.addEventListener("click", openMenu);
+            overlay.addEventListener("click", closeMenu);
+
+            // Manejo de Dropdowns (sin cambios)
+            document.querySelectorAll(".dropdown-toggle").forEach((toggle) => {
+                toggle.addEventListener("click", function (e) {
+                    e.stopPropagation();
+                    this.nextElementSibling.classList.toggle("hidden");
+                });
+            });
+            document.addEventListener("click", () => {
+                document.querySelectorAll(".dropdown-menu").forEach(menu => menu.classList.add("hidden"));
+            });
+
+            // Mensajes Flash (sin cambios)
+            document.querySelectorAll('.flashed-message').forEach(function (message) {
+                setTimeout(() => {
+                    message.style.transition = 'opacity 0.5s ease-out';
+                    message.style.opacity = '0';
+                    setTimeout(() => message.style.display = 'none', 500);
+                }, 3000);
+            });
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>
+</html>

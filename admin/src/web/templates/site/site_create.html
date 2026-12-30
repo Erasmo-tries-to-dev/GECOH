@@ -1,0 +1,763 @@
+<!doctype html>
+{% extends "layout.html" %}
+{% block title %}Crear Sitio{% endblock %}
+{% block scripts %}
+{{ super() }}
+{% block head_extras %}
+{{ super() }}
+
+<style>
+  .select2-container {
+    width: 100% !important;
+  }
+</style>
+{% endblock %}
+<!--<link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.4.0/leaflet.css"
+/>-->
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.4.0/leaflet.js"></script>
+<script src="https://code.jquery.com/jquery-3.4.0.min.js"></script>
+<script>
+    function isWithinMalvinasBounds(lat, lng) {
+        const latN = -50.6111; // Límite Superior (menos negativo)
+        const latS = -53.4619; // Límite Inferior (más negativo)
+        const lngW = -62.1606; // Límite Oeste (más negativo)
+        const lngE = -56.9971; // Límite Este (menos negativo)
+
+        return lat <= latN && lat >= latS && lng <= lngE && lng >= lngW;
+    }
+    function normalizeProvinceName(name) {
+        if (!name) return "";
+        return name
+            .trim()
+            .toLowerCase()
+            .replace(/\b(province|provincia|state|estado)\b/g, "")
+            .trim();
+    }
+
+    async function reverseGeocodeNominatim(lat, lng) {
+        try {
+            let city, state;
+            if (isWithinMalvinasBounds(lat, lng)) {
+                city = "Islas Malvinas";
+                state = "Tierra del Fuego";
+            } else {
+                const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&countrycodes=ar`;
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(
+                        `Error en la solicitud HTTP: ${response.status} ${response.statusText}`,
+                    );
+                }
+                const data = await response.json();
+                if (!data?.address) {
+                    console.warn(
+                        "No se pudo obtener la dirección de Nominatim.",
+                    );
+                    return;
+                }
+                const { address } = data;
+                city = address.city || address.town || address.village;
+                state = address.state;
+            }
+            if (city) {
+                const $citySelect = $(".select2-enabled").first();
+                if ($citySelect.length) {
+                    let finalValueToSelect;
+                    const $matchingOption = $citySelect
+                        .find(`option`)
+                        .filter(
+                            (_index, element) =>
+                                $(element).text().trim() === city.trim(),
+                        )
+                        .first();
+                    if ($matchingOption.length) {
+                        finalValueToSelect = $matchingOption.val();
+                    } else if (
+                        $citySelect.data("select2")?.options?.options?.tags
+                    ) {
+                        finalValueToSelect = city;
+                        const newOption = new Option(
+                            city,
+                            finalValueToSelect,
+                            true,
+                            true,
+                        );
+                        $citySelect.append(newOption);
+                    } else {
+                        console.warn(
+                            `La ciudad "${city}" no está en la lista de opciones y no se permite agregarla.`,
+                        );
+                    }
+                    if (finalValueToSelect) {
+                        $citySelect.val(finalValueToSelect).trigger("change");
+                    }
+                }
+            }
+
+            if (state) {
+                const stateSelect = document.querySelector(
+                    'select[name="id_state"]',
+                );
+                if (stateSelect) {
+                    const normalizedState = normalizeProvinceName(state);
+                    const matchingOption = Array.from(stateSelect.options).find(
+                        (option) =>
+                            option.text.trim().toLowerCase() ===
+                            normalizedState,
+                    );
+                    if (matchingOption) {
+                        stateSelect.value = matchingOption.value;
+                        stateSelect.dispatchEvent(
+                            new Event("change", { bubbles: true }),
+                        );
+                    } else {
+                        console.warn(
+                            `El estado/provincia "${state}" no está en la lista de opciones.`,
+                        );
+                    }
+                }
+            }
+        } catch (error) {
+            console.error("Error en la geocodificación inversa:", error);
+            alert("Error al intentar obtener la dirección.");
+        }
+    }
+
+    // Mapa Leaflet
+    var zoom = 13;
+    var argentinaBounds = L.latLngBounds([
+        [-57.057, -98.56],
+        [-20.781, -32.637],
+    ]);
+    var argenmap = new L.tileLayer(
+        "https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png",
+        {
+            minZoom: 4,
+            maxZoom: 16,
+            bounds: argentinaBounds,
+        },
+    );
+    map = new L.map("map", {
+        center: new L.LatLng(-34.93, -57.95),
+        zoom: zoom,
+        zoomControl: true,
+        layers: [argenmap],
+        maxBounds: argentinaBounds,
+    });
+
+    map.on("click", function (e) {
+        map.eachLayer(function (layer) {
+            if (layer instanceof L.Marker) {
+                map.removeLayer(layer);
+            }
+        });
+        var lat = e.latlng.lat.toFixed(4);
+        var lon = e.latlng.lng.toFixed(4);
+        document.getElementById("lat").value = lat;
+        document.getElementById("lon").value = lon;
+
+        reverseGeocodeNominatim(lat, lon);
+
+        L.marker([lat, lon])
+            .addTo(map)
+            .bindPopup(`Coordenadas: ${lat}, ${lon}`)
+            .openPopup();
+    });
+</script>
+<script>
+    const selectedTagIds = new Set();
+    const tagsInput = document.getElementById('tags-input');
+    const tagSelector = document.getElementById('tag-selector');
+    const selectedTagsContainer = document.getElementById('selected-tags');
+    const noTagsMessage = document.getElementById('no-tags-message');
+    const choices = {{ form.tags.choices | tojson }};
+
+    function renderTags() {
+        selectedTagsContainer.innerHTML = '';
+        if (selectedTagIds.size === 0) {
+            selectedTagsContainer.appendChild(noTagsMessage);
+        } else {
+            selectedTagIds.forEach(id => {
+                const tagName = choices.find(choice => choice[0] === id)[1];
+                const tagElement = document.createElement('div');
+                tagElement.className = 'flex items-center bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-sm';
+                tagElement.innerHTML = `
+                    ${tagName}
+                    <button type="button" class="ml-2 text-amber-600 hover:text-amber-800 font-bold" onclick="removeTag(${id})">
+                        ×
+                    </button>
+                `;
+                selectedTagsContainer.appendChild(tagElement);
+            });
+        }
+        tagsInput.value = Array.from(selectedTagIds).join(',');
+    }
+
+    function addTag() {
+        const id = tagSelector.value;
+        if (id && !selectedTagIds.has(parseInt(id))) {
+            selectedTagIds.add(parseInt(id));
+            renderTags();
+        }
+        tagSelector.value = '';
+    }
+
+    function removeTag(id) {
+        selectedTagIds.delete(id);
+        renderTags();
+    }
+</script>
+
+<link
+   href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css"
+    rel="stylesheet"
+/>
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+    $(document).ready(function() {
+        $('.select2-enabled').select2({
+            tags: true,
+            tokenSeparators: [','],
+            theme: "default",
+            width: '100%',
+            containerCssClass: "select2-custom-container",
+            selectionContainerCssClass: "select2-custom-selection",
+            dropdownCssClass: "select2-custom-dropdown",
+            selectionContainerCssClass: 'mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm',
+
+        });
+    });
+</script>
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+
+<script>
+    const MAX_IMAGES = 10;
+    const MAX_SIZE_MB = 5;
+    // Clase para gestión de imágenes (Creación)
+    class ImageManager {
+        constructor() {
+            this.imageCount = 0;
+            this.init();
+        }
+
+        init() {
+            this.initSortable(); // Activa arrastrar/soltar
+            this.setupEventListeners(); // Configura eventos
+            this.updateCounter(); // Contador visual
+        }
+        // Muestra errores en el contenedor designado
+        showError(message) {
+            const errorContainer = document.getElementById('js-form-errors');
+
+            if (errorContainer) {
+                errorContainer.innerHTML = `
+                <div class="p-4 rounded-lg border bg-red-100 border-red-300 text-red-800 mb-4" role="alert">
+                    <p class="font-bold">Atención:</p>
+                    <ul class="list-disc list-inside">
+                        <li>${message}</li>
+                    </ul>
+                </div>
+            `;
+                // Desplaza la pantalla hacia el error para que el usuario lo vea
+                errorContainer.scrollIntoView({ behavior: 'smooth' });
+            } else {
+                // Fallback por si no existe el contenedor
+                alert(message);
+            }
+        }
+        // Agrega una nueva imagen al DOM
+        addImage() {
+            if (this.imageCount >= MAX_IMAGES) {
+                this.showError(`Máximo ${MAX_IMAGES} imágenes permitidas`);
+                return;
+            }
+
+            const template = document.getElementById('imageTemplate');
+            const clone = template.content.cloneNode(true);
+            const container = document.getElementById('imagesContainer');
+
+            const imageElement = clone.querySelector('.image-item');
+            // Usamos un índice temporal (se corrige al enviar)
+            const newIndex = this.imageCount;
+            const imageId = `new_${newIndex}`;
+            imageElement.dataset.id = imageId;
+
+            // Configurar el valor único para el radio button
+            const coverRadio = imageElement.querySelector('.cover-radio');
+            if (coverRadio) {
+                coverRadio.value = imageId;
+            }
+
+            // Configurar botón eliminar
+            imageElement.querySelector('.delete-btn').addEventListener('click', () => {
+                this.removeImage(imageElement);
+            });
+            
+            imageElement.querySelector('.cover-radio').addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    this.setCover(imageId);
+                }
+            });
+
+            // Evento Previsualización
+            imageElement.querySelector('.file-input').addEventListener('change', (e) => {
+                this.previewImage(e.target, imageElement.querySelector('.preview'));
+                this.validateFile(e.target);
+            });
+
+            imageElement.querySelector('.title-input').addEventListener('input', (e) => {
+                this.validateTitle(e.target);
+            });
+
+            container.appendChild(clone);
+            this.imageCount++;
+            this.updateCounter();
+            this.updateOrders();
+        }
+        // Elimina la imagen del DOM
+        removeImage(imageElement) {
+            imageElement.remove();
+            this.imageCount--;
+            this.updateCounter();
+            this.updateOrders();
+
+            // Si se borró la portada, asignar a la primera disponible
+            if (imageElement.querySelector('.cover-radio').checked) {
+                const firstImage = document.querySelector('.image-item');
+                if (firstImage) {
+                    firstImage.querySelector('.cover-radio').checked = true;
+                    this.setCover(firstImage.dataset.id);
+                }
+            }
+        }
+        // Gestiona que solo haya un radio marcado
+        setCover(imageId) {
+            document.querySelectorAll('.cover-radio').forEach(radio => {
+                radio.checked = false;
+            });
+            const coverRadio = document.querySelector(`[value="${imageId}"]`);
+            if (coverRadio) {
+                coverRadio.checked = true;
+            }
+        }
+        // FileReader para mostrar imagen local
+        previewImage(fileInput, imgElement) {
+            const file = fileInput.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    imgElement.src = e.target.result;
+                    imgElement.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+        // Valida tipo y tamaño del archivo
+        validateFile(fileInput) {
+            const file = fileInput.files[0];
+            if (!file) return;
+
+            const errorElement = fileInput.parentNode.querySelector('.file-error');
+
+            // Validar tipo
+            const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+            if (!allowedTypes.includes(file.type)) {
+                errorElement.textContent = 'Formato no permitido. Use JPG, PNG o WEBP.';
+                fileInput.value = '';
+                return;
+            }
+
+            // Validar tamaño
+            if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+                errorElement.textContent = `El archivo supera los ${MAX_SIZE_MB}MB.`;
+                fileInput.value = '';
+                return;
+            }
+
+            errorElement.textContent = '';
+        }
+        // Valida que el título no esté vacío
+        validateTitle(titleInput) {
+            const errorElement = titleInput.parentNode.querySelector('.title-error');
+            if (!titleInput.value.trim()) {
+                errorElement.textContent = 'El título es obligatorio';
+            } else {
+                errorElement.textContent = '';
+            }
+        }
+        // Inicializa SortableJS
+        initSortable() {
+            const container = document.getElementById('imagesContainer');
+            if (container) {
+                new Sortable(container, {
+                    animation: 150,
+                    onEnd: () => this.updateOrders()
+                });
+            }
+        }
+        // Actualiza los índices de orden ocultos
+        updateOrders() {
+            document.querySelectorAll('.image-item').forEach((item, index) => {
+                item.querySelector('.order-input').value = index;
+            });
+        }
+        // Actualiza el contador visual
+        updateCounter() {
+            const counter = document.getElementById('imageCounter');
+            if (counter) {
+                counter.textContent = `${this.imageCount}/${MAX_IMAGES}`;
+            }
+        }
+        // Configurar botones y envio al form
+        setupEventListeners() {
+            document.getElementById('addImageBtn')?.addEventListener('click', () => {
+                this.addImage();
+            });
+            // Intercepción del Envío del Formulario
+            document.querySelector('form')?.addEventListener('submit', (e) => {
+                if (!this.validateForm()) {
+                    e.preventDefault();
+                }
+            });
+        }
+        // Validaciones antes de enviar
+        validateForm() {
+            const images = document.querySelectorAll('.image-item');
+            const hasCover = Array.from(images).some(item =>
+                item.querySelector('.cover-radio').checked
+            );
+
+            const emptyTitles = Array.from(images).filter(item =>
+                !item.querySelector('.title-input').value.trim()
+            );
+
+            const missingFiles = Array.from(images).filter(item =>
+                !item.querySelector('.file-input').files[0]
+            );
+
+            const errors = [];
+
+            if (images.length === 0) {
+                errors.push('Debe agregar al menos una imagen');
+            }
+
+            if (images.length > 0) {
+                if (!hasCover) {
+                    errors.push('Debe seleccionar una imagen como portada');
+                }
+
+                if (emptyTitles.length > 0) {
+                    errors.push('Todas las imágenes deben tener un título');
+                }
+
+                if (missingFiles.length > 0) {
+                    errors.push('Todas las imágenes deben tener un archivo');
+                }
+            }
+            const errorContainer = document.getElementById('js-form-errors');
+            errorContainer.innerHTML = '';
+            if (errors.length > 0) {
+                const errorList = errors.map(err => `<li>${err}</li>`).join('');
+                errorContainer.innerHTML = `
+                <div class="p-4 rounded-lg border bg-red-100 border-red-300 text-red-800 mb-4" role="alert">
+                    <p class="font-bold">Errores en las imágenes:</p>
+                    <ul class="list-disc list-inside">
+                        ${errorList}
+                    </ul>
+                </div>
+            `;
+
+                return false;
+            }
+
+            return true;
+        }
+    }
+    // Inicialización al cargar la página
+    document.addEventListener('DOMContentLoaded', () => {
+        window.imageManager = new ImageManager();
+    });
+</script>
+
+{% endblock %} {% block content %}
+
+<div class="container mx-auto px-4 py-8">
+    <div class="max-w-5xl mx-auto">
+        <div class="bg-white p-6 md:p-8 rounded-lg shadow-md">
+            <h1 class="text-2xl font-bold text-gray-800 mb-6 text-center">
+                Crear Sitio Histórico
+            </h1>
+
+            <form method="POST" action="/sites/crear" class="space-y-6" enctype="multipart/form-data">
+                {{ form.hidden_tag() }}
+                <div class="mb-4">
+                    <div id="map" class="h-64 w-full mb-4 relative z-10"></div>
+                </div>
+
+                <div class="mb-4 flex justify-center space-x-4">
+                    <div>
+                        <label
+                            for="latitude"
+                            class="block text-sm font-medium text-gray-700"
+                            >Latitud</label
+                        >
+                        <input
+                            type="text"
+                            id="lat"
+                            name="lat"
+                            placeholder="Latitud"
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm"
+                            readonly
+                        />
+                        {% for error in form.lat.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div>
+                        <label
+                            for="longitude"
+                            class="block text-sm font-medium text-gray-700"
+                            >Longitud</label
+                        >
+                        <input
+                            type="text"
+                            id="lon"
+                            name="lon"
+                            placeholder="Longitud"
+                            class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm"
+                            readonly
+                        />
+                        {% for error in form.lon.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <div class="mb-4">
+                        {{ form.name.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.name(class="mt-1 block w-full
+                        px-3 py-2 border border-gray-300 rounded-md shadow-sm
+                        focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.name.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.des_short.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.des_short(class="mt-1 block
+                        w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.des_short.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.des_long.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.des_long(class="mt-1 block
+                        w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.des_long.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.opening_year.label(class="block text-sm
+                        font-medium text-gray-700") }} {{
+                        form.opening_year(class="mt-1 block w-full px-3 py-2
+                        border border-gray-300 rounded-md shadow-sm
+                        focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.opening_year.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.condition.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.condition(class="mt-1 block
+                        w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.condition.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.id_category.label(class="block text-sm
+                        font-medium text-gray-700") }} {{
+                        form.id_category(class="mt-1 block w-full px-3 py-2
+                        border border-gray-300 rounded-md shadow-sm
+                        focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.id_category.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-4">
+                        {{ form.id_state.label(class="block text sm font-medium
+                        text-gray-700") }} {{ form.id_state(class=" mt-1 block
+                        w-full px-3 py-2 border border-gray-300 rounded-md
+                        shadow-sm focus:outline-none focus:ring-amber-500
+                        focus:border-amber-500 sm:text-sm") }} {% for error in
+                        form.id_state.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mb-4">
+                        {{ form.id_city.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.id_city(class="
+                        select2-enabled mt-1 block w-full px-3 py-2 border
+                        border-gray-300 rounded-md shadow-sm focus:outline-none
+                        focus:ring-amber-500 focus:border-amber-500 sm:text-sm")
+                        }} {% for error in form.id_city.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="mb-4">
+                        <label
+                            class="block text-sm font-medium text-gray-700 mb-2"
+                            >Etiquetas</label
+                        >
+                        <div class="flex space-x-2 mb-2">
+                            <select
+                                id="tag-selector"
+                                class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm"
+                            >
+                                <option value="">
+                                    Selecciona una etiqueta para agregar...
+                                </option>
+                                {% for tag_id, tag_name in form.tags.choices %}
+                                <option value="{{ tag_id }}">
+                                    {{ tag_name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <button
+                                type="button"
+                                onclick="addTag()"
+                                class="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                            >
+                                Agregar
+                            </button>
+                        </div>
+                        <div
+                            id="selected-tags"
+                            class="flex flex-wrap gap-2 p-2 border border-gray-300 rounded-md min-h-12"
+                        >
+                            <span id="no-tags-message" class="text-gray-400"
+                                >No hay etiquetas seleccionadas</span
+                            >
+                        </div>
+                    </div>
+                    <input
+                        type="hidden"
+                        id="tags-input"
+                        name="tags-form"
+                        value=""
+                    />
+                    <div class="flex item-center mb-4 space-x-2">
+                        {{ form.visible.label(class="block text-sm font-medium
+                        text-gray-700") }} {{ form.visible(class="h-4 w-4 mt-1
+                        text-2xl") }} {% for error in form.visible.errors %}
+                        <span class="text-red-600 text-sm">{{ error }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+                <hr class="my-8">
+
+                <div class="border-t pt-6">
+                    <h2 class="text-xl font-semibold text-gray-800 mb-4">Imágenes del Sitio</h2>
+                
+                    <div class="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-4">
+                        <p class="text-sm text-blue-800">
+                            <strong>Información:</strong> Puedes agregar hasta 10 imágenes (max 5 MB c/u).
+                            Formatos: JPG, PNG, WEBP.
+                            Si agregas imágenes, una debe ser marcada como portada.
+                        </p>
+                    </div>
+                
+                    <div class="mb-4">
+                        <button type="button" id="addImageBtn" class="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700">
+                            + Agregar Imagen
+                        </button>
+                        <span class="ml-4 text-sm text-gray-600">
+                            Imágenes: <span id="imageCounter">0/{{ MAX_IMAGES }}</span>
+                        </span>
+                    </div>
+                
+                    <div id="imagesContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+                    </div>
+                </div>
+                
+                <div class="flex justify-between">
+                    <a href="{{ url_for('sites.get_sites') }}" class="px-6 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700">
+                        Volver
+                    </a>
+                    {{ form.submit(class="px-6 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700") }}
+                </div>
+                <div id="js-form-errors" class="mb-4">
+                </div>
+                <div class="flex justify-between pt-6">
+                </div>
+                </form>
+                </div>
+                </div>
+                </div>
+                <template id="imageTemplate">
+                    <div class="image-item border rounded-lg bg-white p-3 shadow-sm new-image">
+                        <img class="w-full h-32 object-cover rounded mb-2 preview" style="display: none;">
+                
+                        <div class="mb-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Título *</label>
+                            <input type="text" class="title-input block w-full px-3 py-1 border rounded" name="image_titles[]"
+                                placeholder="Título de la imagen" required>
+                            <div class="title-error text-red-500 text-xs mt-1"></div>
+                        </div>
+                
+                        <div class="mb-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Descripción</label>
+                            <textarea class="block w-full px-3 py-1 border rounded" name="image_descriptions[]"
+                                placeholder="Descripción opcional"></textarea>
+                        </div>
+                
+                        <div class="mb-2">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Archivo *</label>
+                            <input type="file" class="file-input block w-full text-sm text-gray-900 border rounded cursor-pointer"
+                                name="image_files[]" accept="image/png, image/jpeg, image/webp" required>
+                            <div class="file-error text-red-500 text-xs mt-1"></div>
+                        </div>
+                
+                        <input type="hidden" class="order-input" name="image_orders[]" value="0">
+                
+                        <div class="flex justify-between items-center mt-3">
+                            <label class="flex items-center gap-2 text-sm">
+                                <input type="radio" name="cover_image" class="cover-radio" value="">
+                                Marcar como portada
+                            </label>
+                
+                            <button type="button" class="delete-btn text-red-600 hover:text-red-800 text-sm">
+                                ❌ Eliminar
+                            </button>
+                        </div>
+                    </div>
+                </template>
+        </div>
+    </div>
+</div>
+{% endblock %}

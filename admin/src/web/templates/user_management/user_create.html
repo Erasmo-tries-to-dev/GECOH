@@ -1,0 +1,148 @@
+{% extends "layout.html" %} {% block title %}Crear Usuario{% endblock %}
+
+{% block scripts %} {{ super() }}
+<script>
+    const shouldShowModal = {{ 'true' if restore_candidate else 'false' }};
+    const modal = document.getElementById("modal");
+    const okButton = document.getElementById("okButton");
+    const noButton = document.getElementById("noButton");
+
+    if (shouldShowModal) {
+        modal.classList.remove("hidden");
+    }
+
+    function openModal() {
+        modal.classList.remove("hidden");
+    }
+
+    okButton.onclick = function () {
+        document.getElementById("restore-form").submit();
+    };
+
+    noButton.onclick = function () {
+        modal.classList.add("hidden");
+    };
+</script>
+
+
+
+{% endblock %}
+{%block content %}
+<div class="max-w-2xl mx-auto bg-white p-6 rounded shadow space-y-6">
+    <h2 class="text-2xl font-bold text-gray-800">Crear Usuario</h2>
+
+    <form action="{{ url_for('user_management.user_management_create') }}" method="POST" class="space-y-4">
+        {{ form.hidden_tag() }}
+
+        <div>
+            {{ form.email.label(class_="block text-sm font-medium
+            text-gray-700") }} {{ form.email(class_="mt-1 block w-full px-3 py-2
+            border rounded focus:outline-none focus:ring-amber-600
+            focus:border-amber-600") }} {% for error in form.email.errors %}
+            <span class="text-red-600 text-sm">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.name.label(class_="block text-sm font-medium text-gray-700")
+            }} {{ form.name(class_="mt-1 block w-full px-3 py-2 border rounded
+            focus:outline-none focus:ring-amber-600 focus:border-amber-600") }}
+            {% for error in form.name.errors %}
+            <span class="text-red-600 text-sm">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.surname.label(class_="block text-sm font-medium
+            text-gray-700") }} {{ form.surname(class_="mt-1 block w-full px-3
+            py-2 border rounded focus:outline-none focus:ring-amber-600
+            focus:border-amber-600") }} {% for error in form.surname.errors %}
+            <span class="text-red-600 text-sm">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.password.label(class_="block text-sm font-medium
+            text-gray-700") }} {{ form.password(class_="mt-1 block w-full px-3
+            py-2 border rounded focus:outline-none focus:ring-amber-600
+            focus:border-amber-600") }} {% for error in form.password.errors %}
+            <span class="text-red-600 text-sm">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div>
+            {{ form.confirm_password.label(class_="block text-sm font-medium
+            text-gray-700") }} {{ form.confirm_password(class_="mt-1 block
+            w-full px-3 py-2 border rounded focus:outline-none
+            focus:ring-amber-600 focus:border-amber-600") }} {% for error in
+            form.confirm_password.errors %}
+            <span class="text-red-600 text-sm">{{ error }}</span>
+            {% endfor %}
+        </div>
+
+        <div class="mb-4">
+            {{ form.role.label(class_="block text-sm font-medium text-gray-700
+            mb-1") }} {{ form.role(class_="block w-full rounded-md
+            border-gray-300 shadow-sm focus:border-indigo-500
+            focus:ring-indigo-500 sm:text-sm p-2") }}
+        </div>
+
+        <div class="flex items-center space-x-2">
+            {{ form.is_active() }} {{
+            form.is_active.label(class_="text-gray-700") }}
+        </div>
+
+        {% if check("create_sys_admin") %}
+        <div class="flex items-center space-x-2">
+            {{ form.is_sys_admin() }}
+            {{ form.is_sys_admin.label(class_="text-gray-700") }}
+        </div>
+        {% endif %}
+
+
+        <div class="flex justify-end space-x-2">
+            <a href="{{ url_for('user_management.user_management_list') }}"
+                class="bg-gray-300 text-gray-800 px-4 py-2 rounded hover:bg-gray-400 shadow">
+                Cancelar
+            </a>
+            {{ form.submit(class_="bg-amber-600 text-white px-4 py-2 rounded
+            hover:bg-amber-700 shadow") }}
+        </div>
+    </form>
+
+    <!-- Modal -->
+    <div id="modal" class="hidden fixed inset-0 bg-gray-600/50 flex justify-center items-center z-[10000]">
+        <div class="bg-white p-5 border shadow-lg rounded-md w-96">
+            <div class="mt-3 text-center">
+                <h3 class="text-lg leading-6 font-medium text-gray-900">
+                    Restaurar Usuario
+                </h3>
+                <div class="mt-2 px-7 py-3">
+                    <p class="text-sm text-gray-500">
+                        Un usuario con este email ya fue eliminado, ¿deseas restaurar su cuenta? Se mantendran sus
+                        credenciales
+                        anteriores
+                    </p>
+                </div>
+
+                <div class="items-center px-4 py-3">
+                    <form id="restore-form" method="POST"
+                        action="{{ url_for('user_management.user_management_restore', user_id=restore_id) }}">
+                        {{ form.csrf_token }}
+
+                        <button id="okButton" type="button"
+                            class="w-full px-4 py-2 bg-green-600 text-white text-base font-medium rounded-md shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-300">
+                            Restaurar
+                        </button>
+                    </form>
+
+                    <button id="noButton" type="button"
+                        class="mt-2 w-full px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300">
+                        Cancelar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

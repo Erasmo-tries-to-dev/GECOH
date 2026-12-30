@@ -1,0 +1,193 @@
+{% extends "layout.html" %} {% block title %}Gestión de flags{% endblock %} {% block
+content %}
+
+<div class="container mx-auto p-4 flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
+        <h1 class="text-2xl font-bold mb-4 md:mb-0">Gestión de Flags</h1>
+    </div>
+<div class="max-w-4xl mx-auto">
+    
+    
+
+    <div class="overflow-x-auto bg-white shadow rounded-lg">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-amber-800 text-white">
+                <tr>
+                    <th class="px-4 py-2 text-left">Nombre</th>
+                    <th class="px-4 py-2 text-left">Mensaje</th>
+                    <th class="px-4 py-2 text-center">Estado</th>
+                    <th class="px-4 py-2 text-center">Ultima modificacion</th>
+                    <th class="px-4 py-2 text-center">Usuario</th>
+                    <th class="px-4 py-2 text-center">Acción</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for flag in flags %}
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-2 font-medium text-gray-900">
+                        {{ flag.name }}
+                    </td>
+
+                    <td class="px-4 py-2 text-gray-700">
+                        <div
+                            id="message-display-{{ flag.id }}"
+                            class="flex items-start justify-between"
+                        >
+                            {% if flag.message %}
+                            <div class="flex-1 break-words pr-2">
+                                {{ flag.message }}
+                            </div>
+                            {% else %}
+                            <span class="text-gray-400 italic"
+                                >(Sin mensaje)</span
+                            >
+                            {% endif %}
+                            <button
+                                type="button"
+                                onclick="toggleEditForm({{ flag.id }})"
+                                class="text-blue-600 hover:text-blue-800 text-sm font-semibold flex-shrink-0"
+                            >
+                                ✏️
+                            </button>
+                        </div>
+
+                        <form
+                            id="edit-form-{{ flag.id }}"
+                            class="hidden mt-2"
+                            method="post"
+                            action="/flags/{{ flag.id }}/editar-mensaje"
+                        >
+                            <input
+                                type="text"
+                                name="message"
+                                value="{{ flag.message }}"
+                                maxlength="255"
+                                class="border border-gray-300 rounded-md p-1 w-full focus:ring-amber-500 focus:border-amber-500 text-sm"
+                            />
+                            <button
+                                type="submit"
+                                class="mt-2 px-3 py-1 bg-amber-600 text-white text-sm font-medium rounded-md hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-300"
+                            >
+                                Confirmar
+                            </button>
+                            <button
+                                type="button"
+                                onclick="toggleEditForm({{ flag.id }})"
+                                class="mt-2 ml-2 px-3 py-1 bg-gray-400 text-white text-sm font-medium rounded-md hover:bg-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                            >
+                                Cancelar
+                            </button>
+                        </form>
+                    </td>
+
+                    <td class="px-4 py-2 text-center">
+                        {% if flag.state %}
+                        <span
+                            class="px-3 py-1 bg-green-100 text-green-800 text-sm rounded-full"
+                            >ON</span
+                        >
+                        {% else %}
+                        <span
+                            class="px-3 py-1 bg-red-100 text-red-800 text-sm rounded-full"
+                            >OFF</span
+                        >
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-2 text-center text-gray-600 text-sm">
+                        {{ flag.modifier_at }}
+                    </td>
+                    <td class="px-4 py-2 text-center text-gray-600 text-sm">
+                        {{ flag.modifier.full_name if flag.modifier else 'N/A'
+                        }}
+                    </td>
+                    <td class="px-4 py-2 text-center">
+                        <form
+                            method="post"
+                            action="{{ url_for('flags.toggle_flag', flag_id=flag.id) }}"
+                            class="inline"
+                        >
+                            <button
+                                type="button"
+                                onclick="showFlagModal({{ flag.id }}, {{ 'true' if flag.state else 'false' }}, '{{ flag.name }}')"
+                                class="relative inline-flex h-6 w-12 items-center rounded-full transition-colors {% if flag.state %} bg-green-500 {% else %} bg-gray-300 {% endif %}"
+                            >
+                                <span class="sr-only">Toggle</span>
+                                <span
+                                    class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform {% if flag.state %} translate-x-6 {% else %} translate-x-1 {% endif %}"
+                                >
+                                </span>
+                            </button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div
+    id="flag-modal"
+    class="hidden fixed inset-0 bg-gray-600/50 flex justify-center items-center z-[10000]"
+>
+    <div class="bg-white p-5 border shadow-lg rounded-md w-96">
+        <div class="mt-3 text-center">
+            <h3 class="text-lg leading-6 font-medium text-gray-900">
+                Cambiar estado de bandera
+            </h3>
+            <div class="mt-2 px-7 py-3">
+                <p id="flag-modal-message" class="text-sm text-gray-500"></p>
+            </div>
+            <div class="items-center px-4 py-3">
+                <form id="flag-modal-form" method="post">
+                    <button
+                        id="flag-modal-accept"
+                        type="submit"
+                        class="px-4 py-2 text-white text-base font-medium rounded-md w-full shadow-sm focus:outline-none focus:ring-2"
+                    ></button>
+                </form>
+                <button
+                    onclick="closeFlagModal()"
+                    class="mt-2 px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300"
+                >
+                    Cancelar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    function toggleEditForm(flagId) {
+        const form = document.getElementById(`edit-form-${flagId}`);
+        const display = document.getElementById(`message-display-${flagId}`);
+        form.classList.toggle("hidden");
+        display.classList.toggle("hidden");
+    }
+
+    function showFlagModal(flagId, isActive, flagName) {
+        const modal = document.getElementById("flag-modal");
+        const message = document.getElementById("flag-modal-message");
+        const form = document.getElementById("flag-modal-form");
+        const acceptButton = document.getElementById("flag-modal-accept");
+
+        message.innerText = `¿Desea ${isActive ? "desactivar" : "activar"} la bandera "${flagName}"?`;
+        form.action = `/flags/${flagId}`;
+
+        if (isActive) {
+            acceptButton.innerText = "Desactivar";
+            acceptButton.className =
+                "px-4 py-2 bg-red-600 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300";
+        } else {
+            acceptButton.innerText = "Activar";
+            acceptButton.className =
+                "px-4 py-2 bg-green-600 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-300";
+        }
+
+        modal.classList.remove("hidden");
+    }
+
+    function closeFlagModal() {
+        document.getElementById("flag-modal").classList.add("hidden");
+    }
+</script>
+{% endblock %}

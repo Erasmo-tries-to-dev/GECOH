@@ -1,0 +1,32 @@
+# Python y entornos virtuales
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Flask: secretos, sesiones y uploads locales
+instance/
+.env
+.env.local
+.env.*.local
+flask_session/
+admin/static/uploads/
+
+# Bases de datos locales
+*.sqlite
+*.db
+
+# Frontend (Vue / Vite)
+node_modules/
+portal/dist/
+portal/.vite/
+
+# IDE y sistema operativo
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

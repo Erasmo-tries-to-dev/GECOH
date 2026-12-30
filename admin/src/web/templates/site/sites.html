@@ -1,0 +1,495 @@
+{% extends "layout.html" %} {% block title %}Sitios Históricos{% endblock %} {%
+block head_extras %} {{ super() }}
+
+<style>
+    .tag-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.5rem;
+        border-radius: 9999px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        background-color: #fef3c7;
+        color: #92400e;
+        margin: 0.125rem;
+    }
+</style>
+
+{% endblock %} {% block scripts %} {{ super() }}
+
+<link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+    // Mapa Leaflet
+    var argentinaBounds = L.latLngBounds([
+          [-57.057, -100.625],
+          [-20.781, 10.748],
+
+      ]);
+    var zoom = 13;
+    var argenmap = new L.tileLayer(
+        "https://wms.ign.gob.ar/geoserver/gwc/service/tms/1.0.0/capabaseargenmap@EPSG%3A3857@png/{z}/{x}/{-y}.png",
+        {
+          minZoom: 4,
+            maxZoom: 16,
+            bounds: argentinaBounds,
+        },
+    );
+    map = new L.map("map", {
+        center: new L.LatLng(-34.93, -57.95),
+        zoom: zoom,
+        zoomControl: true,
+        layers: [argenmap],
+        maxBounds: argentinaBounds,
+    });
+
+    var markers = {{ sites | tojson }}
+        markers.forEach(function (site) {
+            if (site.lat && site.lon) {
+                L.marker([site.lat, site.lon])
+                    .addTo(map)
+                    .bindPopup(
+                        `<b>${site.name}</b><br>${site.city}, ${site.state}`
+                    );
+            }
+        });
+</script>
+
+
+
+<script>
+        const selectedTagIds = new Set();
+        const tagsInput = document.getElementById('tags-input');
+        const tagSelector = document.getElementById('tag-selector');
+        const selectedTagsContainer = document.getElementById('selected-tags');
+        const noTagsMessage = document.getElementById('no-tags-message');
+        const choices = {{ filter.tags.choices | tojson }};
+
+        for (const tag of {{ filter.tags.data | tojson }}){
+          selectedTagIds.add(tag);
+        }
+        renderTags();
+
+        function renderTags() {
+            selectedTagsContainer.innerHTML = '';
+            if (selectedTagIds.size === 0) {
+                selectedTagsContainer.appendChild(noTagsMessage);
+            } else {
+                selectedTagIds.forEach(id => {
+                    const tagName = choices.find(choice => String(choice[0]) === String(id))[1];
+                    const tagElement = document.createElement('div');
+                    tagElement.className = 'flex items-center bg-amber-100 text-amber-800 px-3 py-1 rounded-full text-sm';
+                    tagElement.innerHTML = `
+                        ${tagName}
+                        <button type="button" class="ml-2 text-amber-600 hover:text-amber-800 font-bold" onclick="removeTag(${id})">
+                            ×
+                        </button>
+                    `;
+                    selectedTagsContainer.appendChild(tagElement);
+                });
+            }
+
+            tagsInput.value = Array.from(selectedTagIds).join(',');
+        }
+
+        function addTag() {
+            const id = tagSelector.value;
+            if (id && !selectedTagIds.has(String(id))) {
+                selectedTagIds.add(String(id));
+                renderTags();
+            }
+            tagSelector.value = '';
+        }
+
+        function removeTag(id) {
+            selectedTagIds.delete(String(id));
+            renderTags();
+        }
+</script>
+
+
+
+<script>
+
+    function deleteSite(siteId) {
+        fetch(`/sites/${siteId}`, {
+            method: "DELETE",
+        })
+            .then((response) => {
+                if (response.ok) {
+                    window.location.href = "/sites";
+                } else {
+                    alert("Error al eliminar el sitio.");
+                }
+            })
+            .catch((error) => {
+                console.error("Error:", error);
+            });
+    }
+    function showModal(siteId) {
+        const modal = document.getElementById("modal-trash");
+        modal.classList.remove("hidden");
+
+        const okBtn = document.getElementById("ok-btn");
+        const cancelBtn = document.getElementById("cancel-btn");
+
+        okBtn.onclick = function () {
+            deleteSite(siteId);
+        };
+
+        cancelBtn.onclick = function () {
+            modal.classList.add("hidden");
+        };
+    }
+    function toggleFilterSection() {
+        const filterSection = document.getElementById("filter-section");
+
+        if (filterSection.classList.contains("hidden")) {
+          filterSection.classList.remove("hidden");
+        } else {
+            filterSection.classList.add("hidden");
+        }
+    }
+    {{ 'toggleFilterSection();' if request.args.get('tags-form') or request.args.get('name') or request.args.get('id_city') or request.args.get('id_state') or request.args.get('id_category') or request.args.get('created_from') or request.args.get('created_to') or request.args.get('visible') else '' }}
+</script>
+<script>
+    function exportSites() {
+        const urlParams = new URLSearchParams(window.location.search);
+        let exportUrl = '/sites/exportar?';
+        urlParams.forEach((value, key) => {
+            if (key !== 'page') {
+                exportUrl += `${key}=${encodeURIComponent(value)}&`;
+            }
+        });
+
+        window.location.href = exportUrl.slice(0, -1);
+    }
+</script>
+
+{% endblock %}
+{% block content %}
+<style>
+    #map {
+        height: 350px;
+        width: 100%;
+        border-radius: 8px;
+        border: 1px solid #ccc;
+        margin-top: 1em;
+    }
+</style>
+<div class="container mx-auto p-4">
+    <div class="flex flex-col md:flex-row justify-between items-start align-items md:items-center">
+        <h1 class="text-2xl font-bold mb-4">Gestión de Sitios Históricos</h1>
+        <div class="flex flex-col md:flex-row items-start md:items-center space-y-4 md:space-y-0 md:space-x-4 mb-4" >
+            {% if check("create_site") %}
+            <button class=" px-4 py-2 bg-amber-600 text-white rounded hover:bg-amber-700" onclick='window.location.href="{{ url_for("sites.new_site") }}"' >
+                ➕ Nuevo Sitio
+            </button>
+            {% endif %}
+            {% if check("view_tags") %}
+            <button class=" px-4 py-2 bg-amber-600 text-white rounded hover:bg-amber-700" onclick='window.location.href="{{ url_for("tags.get_tags") }}"' >
+                🏷️ Etiquetas
+            </button>
+            {% endif %}
+            {% if check("export_csv") %}
+            <button class=" px-4 py-2 bg-amber-600 text-white rounded hover:bg-amber-700" onclick='exportSites()' >
+                📄 Exportar CSV
+            </button>
+            {% endif %}
+        </div>
+    </div>
+    <div id="map" class="relative z-10"></div>
+        <div class="text-sm text-gray-500 mb-2 justify-end flex">
+            Total de sitios: {{ sites|length }}
+        </div>
+    <div class="mb-4" id="sites-table-container">
+        <div class="overflow-x-auto">
+            <div>
+                <form method="GET" action="/sites">
+                    <div class="flex flex-col sm:flex-row items-center justify-center mb-4 mt-2 space-y-2 sm:space-y-0 sm:space-x-2">
+                        <button type="button" id="filter-toggle" onclick="toggleFilterSection()"
+                                class=" p-2.5 bg-amber-600 text-white rounded-full transition duration-150 ease-in-out hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 active:bg-amber-800 flex items-center justify-center ">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 transform transition-transform duration-500" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M3 3a1 1 0 011-1h12a1 1 0 011 1v3a1 1 0 01-.293.707L12 11.414V15a1 1 0 01-.293.707l-2 2A1 1 0 018 17v-4.586L3.293 6.707A1 1 0 013 6V3z" clip-rule="evenodd" />
+                                </svg>
+                        </button>
+                        {{ filter.search(class="block w-full sm:w-80 lg:96 px-4 py-2.5 text-gray-800 border border-gray-300 rounded-lg bg-white placeholder-gray-400 focus:ring-2 focus:ring-amber-500 focus:border-amber-500 focus:ring-opacity-70",
+                        placeholder="🔍 Buscar por nombre o descripcion..." ) }}
+                        <div class="flex">
+                                {{ filter.submit(class="px-4 py-2.5 bg-amber-600 text-white rounded-lg
+                                transition duration-150 ease-in-out
+                                hover:bg-amber-700 active:bg-amber-800
+                                focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2") }}
+                            </div>
+                    </div>
+
+                    <div id="filter-section" class=" hidden bg-gray-100 p-4 rounded-lg shadow-md mb-4">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-semibold text-gray-700 mb-4">Filtros Avanzados</h3>
+                            <button type="button" onclick="window.location.href='/sites'"
+                                    class="
+                                        px-4 py-2.5
+                                        bg-transparent text-amber-600 border border-amber-600 rounded-lg
+                                        transition duration-150 ease-in-out
+                                        hover:bg-amber-50 active:bg-amber-100
+                                        focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2
+                                    ">
+                                    Limpiar filtros
+                                </button>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                            {{ filter.hidden_tag() }}
+                            <div>
+                                {{ filter.name.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.name(class="block w-full px-3 py-2 border
+                                border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm",
+                                placeholder="Nombre del sitio") }}
+                            </div>
+                            <div>
+                                {{ filter.id_city.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.id_city(class="block w-full px-3 py-2 border
+                                border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm",
+                                placeholder="Ciudad") }}
+                            </div>
+                            <div>
+                                {{ filter.id_state.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.id_state(class="block w-full px-3 py-2 border
+                                border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm",
+                                placeholder="Provincia") }}
+                            </div>
+                            <div>
+                                {{ filter.id_category.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.id_category(class="block w-full px-3 py-2
+                                border border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm",
+                                placeholder="Categoría") }}
+                            </div>
+                            <div>
+                                {{ filter.condition.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.condition(class="block w-full px-3 py-2
+                                border border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm", placeholder="Condición") }}
+                            </div>
+                            <div>
+                                {{ filter.created_from.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.created_from(class="block w-full px-3 py-2
+                                border border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm", placeholder="Año
+                                de inauguración desde") }}
+                                {% if filter.created_from.errors %}
+                                    <span class="text-red-600 text-sm">{{ filter.created_from.errors[0] }}</span>
+                                {% endif %}
+                            </div>
+                            <div>
+                                {{ filter.created_to.label(class="block text-sm
+                                font-medium text-gray-700 mb-1") }} {{
+                                filter.created_to(class="block w-full px-3 py-2
+                                border border-gray-300 rounded-md shadow-sm
+                                focus:outline-none focus:ring-amber-500
+                                focus:border-amber-500 sm:text-sm", placeholder="Año
+                                de inauguración hasta") }}
+                                {% if filter.created_to.errors %}
+                                    <span class="text-red-600 text-sm">{{ filter.created_to.errors[0] }}</span>
+                                {% endif %}
+                            </div>
+                            <div class="mb-4">
+                                <label class="block text-sm font-medium text-gray-700 mb-2" >Etiquetas</label >
+                                <div class="flex space-x-2 mb-2">
+                                    <select id="tag-selector" class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm" >
+                                        <option value="">
+                                            Selecciona una etiqueta para agregar...
+                                        </option>
+                                        {% for tag_id, tag_name in filter.tags.choices %}
+                                        <option value="{{ tag_id }}">
+                                            {{ tag_name }}
+                                        </option>
+                                        {% endfor %}
+                                    </select>
+                                    <button type="button" onclick="addTag()" class="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500" >
+                                        Agregar
+                                    </button>
+                                </div>
+                                <div id="selected-tags" class="flex flex-wrap gap-2 p-2 border border-gray-300 rounded-md min-h-12" >
+                                    <span id="no-tags-message" class="text-gray-400" >No hay etiquetas seleccionadas</span >
+                                </div>
+                            </div>
+                            <input
+                                type="hidden"
+                                id="tags-input"
+                                name="tags-form"
+                                value=""
+                            />
+                            <div>
+                                {{ filter.visible.label(class="block text-sm font-medium text-gray-700 mb-1") }}
+                                {{ filter.visible(class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-amber-500 focus:border-amber-500 sm:text-sm", placeholder="Categoría") }}
+                            </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+            {% if sites|length == 0 %}
+                <div class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4" role="alert">
+                    <p class="font-bold">No se encontraron sitios históricos</p>
+                    <p>Intenta ajustar los filtros o agregar nuevos sitios.</p>
+                </div>
+            {% else %}
+            <div class="overflox-x-auto overflow-y-hidden shadow-md sm:rounded-lg ">
+                <table class="w-full text-sm text-left rtl:text-right text-gray-500 table-auto" >
+                    <thead class="text-xs text-gray-100 uppercase bg-amber-800 " >
+                        <tr>
+                            {% macro sort_link(column, title) %}
+                            {% set new_order = 'asc' if sort != column or order == 'desc' else 'desc' %}
+                            <a href="{{ url_for('sites.get_sites', sort=column, order=new_order, page=page,name=filter.name.data,
+                                                search=filter.search.data,
+                                                id_category=filter.id_category.data,
+                                                id_city=filter.id_city.data,
+                                                id_state=filter.id_state.data,
+                                                condition=filter.condition.data,
+                                                visible=filter.visible.data,
+                                                created_from=filter.created_from.data,
+                                                created_to=filter.created_to.data,
+                                                tags=filter.tags.data) }}">
+                                <span>{{ title }}</span>
+                                {% if sort == column %}
+                                <span>{{ '▲' if order == 'asc' else '▼' }}</span>
+                                {% endif %}
+                            </a>
+                            {% endmacro %}
+
+                            <th scope="col" class="p-3">{{ sort_link("name","Nombre") }}⇅</th>
+                            <th scope="col" class="p-3 "> Descripción breve </th>
+                            <th scope="col" class="p-3"> Etiquetas </th>
+                            <th scope="col" class="p-3 ">{{ sort_link("city","Ciudad") }}⇅</th>
+                            <th scope="col" class="p-3">Provincia</th>
+                            <th scope="col" class="p-3"> Año de inauguración </th>
+                            <th scope="col" class="p-3">Categoría</th>
+                            <th scope="col" class="p-3">{{ sort_link("created_at","Fecha registro") }}⇅</th>
+                            <th scope="col" class="p-3">Visible</th>
+                            <th scope="col" class="p-3">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="list">
+                        {% for site in sites %}
+                        <tr class="bg-white border-b hover:bg-gray-50" >
+                            <td class="p-3 font-medium text-gray-900" > {{ site.name }} </td>
+                            <td class="p-2 font-medium text-gray-900 des_short " > {{ site.des_short }} </td>
+                            <td class="px-3 py-4">
+                                <div class="flex flex-wrap gap-1">
+                                    {% if site.tags %}
+                                        {% for tag in site.tags %}
+                                            <span class="tag-chip">
+                                                {{ tag.name }}
+                                            </span>
+                                        {% endfor %}
+                                    {% else %}
+                                        <span class="text-gray-400 text-xs">Sin etiquetas</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="px-3 py-4 font-medium text-gray-900 " > {{ site.city }} </td>
+                            <td class="px-3 py-4 font-medium text-gray-900 " > {{ site.state }} </td>
+                            <td class="px-3 py-4 font-medium text-gray-900 " > {{ site.opening_year }} </td>
+                            <td class="px-3 py-4 font-medium text-gray-900 " > {{ site.category }} </td>
+                            <td class="px-3 py-4 font-medium text-gray-900 " > {{ site.register_date }} </td>
+                            <td class="px-3 py-4 font-medium text-gray-900 " >
+                                {{ "Habilitado" if site.visible else
+                                "Deshabilitado" }}
+                            </td>
+                            <td class="px-3 py-4">
+                                {% if check("edit_site") %}
+                                <button onclick="window.location.href='/sites/editar/{{ site.id }}'"
+                                    class="font-medium text-green-600 hover:underline ml-4" > ✏️ </button>
+                                {% endif %}
+                                {% if check("delete_site") %}
+                                <button onclick="showModal({{ site.id }})" id="open-modal-btn"
+                                    class="font-medium text-blue-600 hover:underline" > 🗑️ </button>
+                                <div id="modal-trash" class="hidden fixed inset-0 bg-gray-600/50 flex justify-center items-center z-[10000]" >
+                                    <div class="bg-white p-5 border shadow-lg rounded-md w-96" >
+                                        <div class="mt-3 text-center">
+                                            <h3 class="text-lg leading-6 font-medium text-gray-900" >
+                                                Eliminar sitio histórico
+                                            </h3>
+                                            <div class="mt-2 px-7 py-3">
+                                                <p class="text-sm text-gray-500" >
+                                                    ¿Estás seguro de que quieres
+                                                    eliminar este sitio
+                                                    histórico? Esta acción no se
+                                                    puede deshacer.
+                                                </p>
+                                            </div>
+                                            <div class="items-center px-4 py-3">
+                                                <button id="ok-btn"
+                                                    class="px-4 py-2 bg-red-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-red-300" >
+                                                    Eliminar
+                                                </button>
+                                                <button id="cancel-btn"
+                                                    class="mt-2 px-4 py-2 bg-gray-500 text-white text-base font-medium rounded-md w-full shadow-sm hover:bg-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-300" >
+                                                    Cancelar
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+
+
+            </div>
+                <div class="flex justify-between items-center m-4 text-sm">
+                    <span>Página {{ page }} de  {{ total_pages }}</span>
+                    <div class="space-x-2">
+                        {% if page > 1 %}
+                        <a href="{{ url_for('sites.get_sites', sort=column, order=new_order, page=page-1,name=filter.name.data,
+                                            search=filter.search.data,
+                                            id_category=filter.id_category.data,
+                                            id_city=filter.id_city.data,
+                                            id_state=filter.id_state.data,
+                                            condition=filter.condition.data,
+                                            visible=filter.visible.data,
+                                            created_from=filter.created_from.data,
+                                            created_to=filter.created_to.data,
+                                            tags=filter.tags.data) }}"
+                            class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">⬅️ Anterior</a>
+                        {% endif %}
+                        {% if page < total_pages %}
+                            <a href="{{ url_for('sites.get_sites', sort=column, order=new_order, page=page+1,name=filter.name.data,
+                                                search=filter.search.data,
+                                                id_category=filter.id_category.data,
+                                                id_city=filter.id_city.data,
+                                                id_state=filter.id_state.data,
+                                                condition=filter.condition.data,
+                                                visible=filter.visible.data,
+                                                created_from=filter.created_from.data,
+                                                created_to=filter.created_to.data,
+                                                tags=filter.tags.data) }}"
+                                                class="px-3 py-1 bg-gray-200 rounded hover:bg-gray-300">Siguiente ➡️</a>
+                            {% endif %}
+                    </div>
+                </div>
+            {% endif %}
+
+{% endblock %}

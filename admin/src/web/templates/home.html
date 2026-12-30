@@ -1,0 +1,69 @@
+{% extends "layout.html" %} {% block title %}Inicio - Gecoh{% endblock %} {%
+block content %}
+
+<header class="bg-amber-700 py-10 shadow-lg mb-12">
+    <div class="container mx-auto px-4 text-center">
+        <img
+            src="static/logo.jpeg"
+            alt="Logo de Gecoh"
+            class="mx-auto h-40 w-auto rounded-full border-4 border-white"
+        />
+
+        <h1 class="text-5xl font-extrabold text-white mt-4">GECOH</h1>
+        <p class="mt-2 text-xl font-light text-amber-200">
+            Gestión y Colaboración de Sitios Históricos
+        </p>
+    </div>
+</header>
+
+<div class="container mx-auto px-4 py-8 max-w-4xl">
+    <section
+        class="bg-white p-6 md:p-10 rounded-xl shadow-2xl border border-gray-100"
+    >
+        <h2 class="text-3xl font-bold text-gray-800 mb-6 border-b pb-3">
+            Plataforma de Preservación Cultural
+        </h2>
+
+        <p class="text-lg text-gray-700 leading-relaxed mb-8">
+            Bienvenido a Gecoh, el portal dedicado a la
+            <strong>documentación, protección y difusión</strong> del patrimonio
+            histórico nacional. Nuestro objetivo es ofrecer una herramienta
+            centralizada y colaborativa para la correcta gestión de los sitios
+            de valor cultural, asegurando su permanencia para las futuras
+            generaciones.
+        </p>
+
+        <div class="p-6 rounded-lg bg-gray-50 border border-gray-200">
+            <h3 class="text-xl font-semibold text-amber-700 mb-3 border-b pb-2">
+                Iniciativa de Registro y Preservación
+            </h3>
+
+            <p class="text-gray-700 leading-relaxed mb-4 text-justify">
+                El
+                <strong
+                    >Programa Nacional de Registro y Preservación de Sitios
+                    Históricos</strong
+                >
+                es una iniciativa orientada a documentar, proteger y difundir el
+                patrimonio cultural de las distintas regiones del país. A través
+                del relevamiento y la sistematización de datos, se busca
+                facilitar el acceso a información precisa sobre sitios
+                históricos, monumentos y espacios de valor cultural, promoviendo
+                su conservación y puesta en valor para las generaciones
+                presentes y futuras.
+            </p>
+
+            <p class="text-gray-700 leading-relaxed text-justify">
+                La propuesta contempla la recopilación de información histórica,
+                geográfica y fotográfica de cada sitio, así como la integración
+                de datos sobre su accesibilidad y relevancia cultural. Esta
+                información será administrada y centralizada para permitir
+                consultas rápidas y seguras, tanto por parte de las autoridades
+                competentes como por investigadores, guías turísticos y
+                ciudadanos interesados.
+            </p>
+        </div>
+    </section>
+</div>
+
+{% endblock %}
